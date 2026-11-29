@@ -24,7 +24,8 @@ const STATUS_MAP: Record<string, { label: string; colorClass: string; Icon: type
   declined: { label: 'Отклонён', colorClass: 'text-neutral-500 dark:text-neutral-400', Icon: XCircle },
   revoked: { label: 'Отозвано', colorClass: 'text-rose-700 dark:text-rose-400', Icon: XCircle },
   not_required: { label: 'Не требуется', colorClass: 'text-neutral-500 dark:text-neutral-400', Icon: CheckCircle2 },
-  blocked_coppa: { label: 'Доступ закрыт (<13)', colorClass: 'text-rose-700 dark:text-rose-400', Icon: XCircle },
+  blocked_coppa: { label: 'Доступ закрыт (<14)', colorClass: 'text-rose-700 dark:text-rose-400', Icon: XCircle },
+  closed: { label: 'Закрыт', colorClass: 'text-neutral-500 dark:text-neutral-400', Icon: XCircle },
   under_review: { label: 'На рассмотрении', colorClass: 'text-amber-700 dark:text-amber-400', Icon: Clock },
 };
 

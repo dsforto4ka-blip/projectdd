@@ -1,17 +1,31 @@
 import React, { useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { ShieldCheck, MailCheck, Star, Plus, Trash2, ExternalLink } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import {
+  ShieldCheck,
+  MailCheck,
+  Star,
+  Plus,
+  Trash2,
+  ExternalLink,
+  Bell,
+  BellOff,
+  Mail,
+  Bookmark,
+} from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useMarketplaceData } from '../hooks/useMarketplaceData';
 import {
   AGE_GROUP_LABELS,
   AVAILABILITY_LABELS,
+  CATEGORY_LABELS,
+  JOB_CATEGORIES,
   SKILL_TAGS,
   type PortfolioItem,
 } from '../types';
 import { generateId, uploadWorkspaceFile } from '../lib/firestoreService';
 import { Avatar } from '../components/Avatar';
 import { StatusText } from '../components/StatusText';
+import { JobCard } from '../components/JobCard';
 
 const PORTFOLIO_TYPE_LABELS: Record<'link' | 'image' | 'pdf', string> = {
   link: 'Ссылка',
@@ -22,7 +36,18 @@ const PORTFOLIO_TYPE_LABELS: Record<'link' | 'image' | 'pdf', string> = {
 export function ProfilePage() {
   const { uid } = useParams<{ uid: string }>();
   const { userPrivate, publicProfile, firebaseUser, switchRole } = useAuth();
-  const { profiles, reviews, contracts, saveProfileEdits, replyToReview } = useMarketplaceData();
+  const {
+    jobs,
+    profiles,
+    reviews,
+    contracts,
+    subscriptions,
+    toggleCategorySubscription,
+    setCategoryEmailAlerts,
+    toggleSavedJob,
+    saveProfileEdits,
+    replyToReview,
+  } = useMarketplaceData();
 
   const targetUid = uid || userPrivate?.uid || '';
   const profile =
@@ -105,13 +130,9 @@ export function ProfilePage() {
 
   const handlePortfolioFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    if (firebaseUser) {
-      const url = await uploadWorkspaceFile(`portfolio/${profile.uid}`, file);
-      setNewPortUrl(url);
-    } else {
-      setNewPortUrl(`https://files.vibeworking.ru/portfolio/${encodeURIComponent(file.name)}`);
-    }
+    if (!file || !firebaseUser) return;
+    const url = await uploadWorkspaceFile(`portfolio/${profile.uid}`, file);
+    setNewPortUrl(url);
     if (!newPortTitle) setNewPortTitle(file.name);
     setNewPortType(file.type.includes('pdf') ? 'pdf' : 'image');
   };
@@ -163,7 +184,7 @@ export function ProfilePage() {
                 {profile.emailVerified && (
                   <span className="inline-flex items-center gap-1 font-medium text-neutral-700 dark:text-neutral-300">
                     <MailCheck className="w-4 h-4 text-brand-text dark:text-brand" aria-hidden="true" />
-                    <span>Email подтверждён</span>
+                    <span>Почта подтверждена</span>
                   </span>
                 )}
                 <span className="inline-flex items-center gap-1 font-mono font-semibold text-amber-600 dark:text-amber-400 tabular-nums">
@@ -313,6 +334,103 @@ export function ProfilePage() {
           </form>
         )}
       </section>
+
+      {/* Own Profile: Category Subscriptions & Saved Jobs */}
+      {isOwnProfile && userPrivate && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <section className="lg:col-span-6 bg-white dark:bg-dark-surface border border-neutral-200 dark:border-dark-border rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-brand-text dark:text-brand" aria-hidden="true" />
+                <h2 className="font-display text-lg font-bold text-neutral-900 dark:text-white">
+                  Подписки на категории
+                </h2>
+              </div>
+              <span className="font-mono text-xs text-neutral-500 dark:text-neutral-400 tabular-nums">
+                {subscriptions.length} из {JOB_CATEGORIES.length}
+              </span>
+            </div>
+            <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
+              Выберите интересные направления — мы пришлём уведомление на сайте и письмо на почту <strong>{userPrivate.email}</strong> при выходе нового заказа.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {JOB_CATEGORIES.map((cat) => {
+                const isSub = subscriptions.some((s) => s.category === cat);
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => toggleCategorySubscription(cat)}
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs font-medium transition-colors text-left ${
+                      isSub
+                        ? 'border-brand bg-brand-soft dark:bg-brand/15 text-brand-ink dark:text-brand'
+                        : 'border-neutral-200 dark:border-dark-border text-neutral-700 dark:text-neutral-300 hover:border-brand'
+                    }`}
+                  >
+                    <span className="truncate">{CATEGORY_LABELS[cat]}</span>
+                    {isSub ? (
+                      <Bell className="w-3.5 h-3.5 shrink-0 fill-current" aria-hidden="true" />
+                    ) : (
+                      <BellOff className="w-3.5 h-3.5 shrink-0 opacity-45" aria-hidden="true" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {subscriptions.length > 0 && (
+              <label className="flex items-center justify-between gap-2 pt-3 border-t border-neutral-100 dark:border-dark-border text-xs text-neutral-700 dark:text-neutral-300 cursor-pointer">
+                <span className="inline-flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-brand-text dark:text-brand" aria-hidden="true" />
+                  <span>Отправлять уведомления о новых заказах на почту</span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={subscriptions.some((s) => s.emailEnabled)}
+                  onChange={(e) => setCategoryEmailAlerts(e.target.checked)}
+                  className="rounded border-neutral-300 accent-brand focus:ring-brand"
+                />
+              </label>
+            )}
+          </section>
+
+          <section className="lg:col-span-6 bg-white dark:bg-dark-surface border border-neutral-200 dark:border-dark-border rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bookmark className="w-4 h-4 text-brand-text dark:text-brand" aria-hidden="true" />
+                <h2 className="font-display text-lg font-bold text-neutral-900 dark:text-white">
+                  Избранные заказы
+                </h2>
+              </div>
+              <Link to="/jobs" className="text-xs font-semibold text-brand-text dark:text-brand hover:underline">
+                Все заказы
+              </Link>
+            </div>
+            {(() => {
+              const savedIds = new Set(userPrivate.savedJobIds || []);
+              const savedList = jobs.filter((j) => savedIds.has(j.id));
+              if (savedList.length === 0) {
+                return (
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+                    Вы ещё не сохраняли заказы. Нажмите на значок закладки в ленте заказов, чтобы вернуться к интересному проекту позже.
+                  </p>
+                );
+              }
+              return (
+                <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                  {savedList.map((job) => (
+                    <JobCard
+                      key={job.id}
+                      job={job}
+                      isSaved
+                      onToggleSave={toggleSavedJob}
+                    />
+                  ))}
+                </div>
+              );
+            })()}
+          </section>
+        </div>
+      )}
 
       {/* Portfolio Showcase */}
       <section className="bg-white dark:bg-dark-surface border border-neutral-200 dark:border-dark-border rounded-2xl p-6 sm:p-8 space-y-5">

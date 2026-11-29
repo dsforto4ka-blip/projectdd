@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, ShieldCheck, Lock, MessageSquareWarning, Star } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Lock, MessageSquareWarning, Star, BellRing } from 'lucide-react';
 import { useMarketplaceData } from '../hooks/useMarketplaceData';
-import { HERO_STUDIO_IMAGE } from '../lib/seedData';
+import heroStudioImg from '../assets/images/hero_vibeworking_studio_1795010353849.jpg';
 import { AGE_GROUP_LABELS } from '../types';
 import { JobCard } from '../components/JobCard';
 import { Avatar } from '../components/Avatar';
@@ -19,16 +19,16 @@ export function LandingPage() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-stretch">
             <div className="lg:col-span-7 flex flex-col justify-center">
               <p className="text-xs font-semibold text-brand-text dark:text-brand tracking-wide">
-                Для авторов и разработчиков 13–17 лет · Согласие родителей и эскроу в ₽
+                Для авторов и разработчиков 14–18 лет · Согласие родителей и защищённый счёт в ₽
               </p>
               <h1
                 className="mt-3 font-display font-bold tracking-tight text-neutral-900 dark:text-white leading-[1.08]"
                 style={{ fontSize: 'clamp(2.15rem, 3.8vw, 3.35rem)', textWrap: 'balance' }}
               >
-                Реальные фриланс-проекты для подростков: дизайн, монтаж, веб и тексты.
+                Реальные фриланс-проекты для молодёжи: дизайн, монтаж, веб и тексты.
               </h1>
               <p className="mt-5 text-base sm:text-lg text-neutral-600 dark:text-neutral-300 leading-relaxed max-w-2xl">
-                VibeWorking соединяет проверенных заказчиков из России с молодыми специалистами от 13 до 17 лет. Все сделки проходят через поэтапный эскроу в рублях, родительское подтверждение и безопасные чаты.
+                VibeWorking соединяет проверенных заказчиков из России с молодыми специалистами от 14 до 18 лет. Все сделки проходят через поэтапный защищённый счёт в рублях, родительское подтверждение (для 14–17 лет) и безопасные чаты.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -51,8 +51,8 @@ export function LandingPage() {
             <div className="lg:col-span-5">
               <div className="h-full min-h-[280px] rounded-xl overflow-hidden border border-neutral-200 dark:border-dark-border bg-neutral-100 dark:bg-dark-surface">
                 <img
-                  src={HERO_STUDIO_IMAGE}
-                  alt="Юный дизайнер работает над графическими проектами за рабочим столом"
+                  src={heroStudioImg}
+                  alt="Молодой дизайнер работает над графическими проектами за рабочим столом"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
@@ -64,13 +64,13 @@ export function LandingPage() {
           <div className="mt-12 pt-8 border-t border-neutral-200 dark:border-dark-border grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             <div>
               <p className="font-mono text-2xl font-semibold text-neutral-900 dark:text-white tabular-nums">
-                13–17 лет
+                14–18 лет
               </p>
               <p className="mt-1 text-sm font-medium text-neutral-800 dark:text-neutral-200">
-                Обязательное согласие родителей
+                Прозрачные возрастные правила
               </p>
               <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-                Регистрация с 13 лет (с учётом ст. 26 ГК РФ); родители могут отозвать доступ в любой момент.
+                Регистрация с 14 лет. Для 14–17 лет нужно согласие родителей по ст. 26 ГК РФ, с 18 лет — сразу полный доступ.
               </p>
             </div>
             <div>
@@ -78,10 +78,10 @@ export function LandingPage() {
                 100% ₽
               </p>
               <p className="mt-1 text-sm font-medium text-neutral-800 dark:text-neutral-200">
-                Поэтапный эскроу в рублях
+                Поэтапный защищённый счёт
               </p>
               <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-                Заказчик резервирует бюджет заранее; выплата переводится после приёмки этапа.
+                Заказчик резервирует бюджет заранее; выплата переводится исполнителю после приёмки этапа.
               </p>
             </div>
             <div>
@@ -92,18 +92,18 @@ export function LandingPage() {
                 Автоподтверждение оплаты
               </p>
               <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-                Если заказчик не отвечает 7 дней после сдачи работы, средства переходят исполнителю.
+                Если заказчик не отвечает 7 дней после сдачи работы, средства автоматически переходят исполнителю.
               </p>
             </div>
             <div>
               <p className="font-mono text-2xl font-semibold text-neutral-900 dark:text-white tabular-nums">
-                до 10
+                Подписки
               </p>
               <p className="mt-1 text-sm font-medium text-neutral-800 dark:text-neutral-200">
-                Лимит активных откликов
+                Мгновенные оповещения о заказах
               </p>
               <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-                Защищает от спама и помогает сосредоточиться на качественных откликах.
+                Подпишитесь на нужные категории и получайте уведомления на сайте и на почту, как только появится новый заказ.
               </p>
             </div>
           </div>
@@ -118,7 +118,7 @@ export function LandingPage() {
               Открытые заказы сейчас
             </h2>
             <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-              Проверенные задачи по дизайну, монтажу коротких роликов, вёрстке, учёбе и текстам.
+              Актуальные задачи по дизайну, видеомонтажу, веб-разработке, учёбе и текстам.
             </p>
           </div>
           <Link
@@ -130,11 +130,39 @@ export function LandingPage() {
           </Link>
         </div>
 
-        <div className="space-y-4">
-          {featuredJobs.map((job) => (
-            <JobCard key={job.id} job={job} />
-          ))}
-        </div>
+        {featuredJobs.length === 0 ? (
+          <div className="bg-white dark:bg-dark-surface border border-neutral-200 dark:border-dark-border rounded-xl p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div>
+              <h3 className="text-base font-semibold text-neutral-900 dark:text-white">
+                Опубликованных заказов пока нет
+              </h3>
+              <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+                Разместите первый заказ на бирже или подпишитесь на нужную категорию, чтобы узнать о новых задачах первыми.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <Link
+                to="/jobs"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-neutral-300 dark:border-dark-border text-xs font-semibold text-neutral-800 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-dark-elevated"
+              >
+                <BellRing className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Подписаться на категории</span>
+              </Link>
+              <Link
+                to="/jobs/new"
+                className="px-4 py-2 rounded-lg bg-brand text-brand-ink text-xs font-semibold hover:bg-brand-hover"
+              >
+                Разместить заказ
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {featuredJobs.map((job) => (
+              <JobCard key={job.id} job={job} />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Safety Architecture + Featured Teen Talent */}
@@ -153,7 +181,7 @@ export function LandingPage() {
                       01. Проверка возраста и согласие родителей
                     </h3>
                     <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                      При регистрации указывается дата рождения. Участники 13–17 лет отправляют ссылку на подтверждение родителю или законному представителю по ст. 26 ГК РФ.
+                      При регистрации указывается дата рождения. Участники 14–17 лет отправляют запрос на подтверждение родителю или законному представителю по ст. 26 ГК РФ, а с 18 лет профиль активируется сразу.
                     </p>
                   </div>
                 </div>
@@ -161,10 +189,10 @@ export function LandingPage() {
                   <Lock className="w-5 h-5 text-brand-text dark:text-brand mt-0.5 shrink-0" aria-hidden="true" />
                   <div>
                     <h3 className="text-base font-semibold text-neutral-900 dark:text-white">
-                      02. Поэтапный эскроу и арбитраж
+                      02. Поэтапный защищённый счёт и арбитраж
                     </h3>
                     <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                      Заказчик пополняет защищённый эскроу-счёт до старта работ. При возникновении спора команда безопасности изучает переписку и файлы, распределяя выплату по факту выполненной работы.
+                      Заказчик резервирует оплату на защищённом счёте до старта работ. При возникновении спора команда безопасности изучает переписку и файлы, распределяя выплату по факту выполненной работы.
                     </p>
                   </div>
                 </div>
@@ -175,7 +203,7 @@ export function LandingPage() {
                       03. Защита контактов до найма
                     </h3>
                     <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                      Телефоны (+7 / 8...), email и ссылки на Telegram, VK или WhatsApp автоматически скрываются в чатах собеседования до оформления официального контракта.
+                      Телефоны (+7 / 8...), электронная почта и ссылки на мессенджеры автоматически скрываются в чатах до оформления официальной сделки.
                     </p>
                   </div>
                 </div>
@@ -184,39 +212,61 @@ export function LandingPage() {
 
             <div className="lg:col-span-5 space-y-4">
               <h2 className="text-xl font-display font-bold text-neutral-900 dark:text-white">
-                Проверенные молодые специалисты
+                Активные молодые специалисты
               </h2>
-              {featuredCreators.map((creator) => (
-                <Link
-                  key={creator.uid}
-                  to={`/profile/${creator.uid}`}
-                  className="block bg-white dark:bg-dark-surface border border-neutral-200 dark:border-dark-border rounded-xl p-5 hover:border-brand dark:hover:border-brand transition-colors"
-                >
-                  <div className="flex items-start gap-4">
-                    <Avatar name={creator.displayName} src={creator.photoURL} size="lg" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-base font-semibold text-neutral-900 dark:text-white truncate">
-                          {creator.displayName}
-                        </h3>
-                        <span className="inline-flex items-center gap-1 text-xs font-mono font-medium text-amber-600 dark:text-amber-400 tabular-nums">
-                          <Star className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-                          {creator.rating.toFixed(1)}
-                        </span>
+              {featuredCreators.length === 0 ? (
+                <div className="bg-white dark:bg-dark-surface border border-neutral-200 dark:border-dark-border rounded-xl p-6 space-y-3">
+                  <p className="text-sm font-semibold text-neutral-900 dark:text-white">
+                    Станьте одним из первых исполнителей
+                  </p>
+                  <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                    Создайте профиль, добавьте навыки и примеры работ в портфолио — заказчики смогут находить вас напрямую и приглашать на проекты.
+                  </p>
+                  <Link
+                    to="/auth"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand text-brand-ink text-xs font-semibold hover:bg-brand-hover"
+                  >
+                    <span>Заполнить профиль</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              ) : (
+                featuredCreators.map((creator) => (
+                  <Link
+                    key={creator.uid}
+                    to={`/profile/${creator.uid}`}
+                    className="block bg-white dark:bg-dark-surface border border-neutral-200 dark:border-dark-border rounded-xl p-5 hover:border-brand dark:hover:border-brand transition-colors"
+                  >
+                    <div className="flex items-start gap-4">
+                      <Avatar name={creator.displayName} src={creator.photoURL} size="lg" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-base font-semibold text-neutral-900 dark:text-white truncate">
+                            {creator.displayName}
+                          </h3>
+                          <span className="inline-flex items-center gap-1 text-xs font-mono font-medium text-amber-600 dark:text-amber-400 tabular-nums">
+                            <Star className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                            {creator.rating.toFixed(1)}
+                          </span>
+                        </div>
+                        <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                          {AGE_GROUP_LABELS[creator.ageGroupLabel]} · Выполнено заказов: {creator.completedJobs}
+                        </p>
+                        {creator.bio && (
+                          <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 line-clamp-2">
+                            {creator.bio}
+                          </p>
+                        )}
+                        {creator.skills.length > 0 && (
+                          <p className="mt-2 text-xs text-brand-text dark:text-brand font-medium">
+                            {creator.skills.slice(0, 4).join(' · ')}
+                          </p>
+                        )}
                       </div>
-                      <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                        {AGE_GROUP_LABELS[creator.ageGroupLabel]} · Выполнено заказов: {creator.completedJobs}
-                      </p>
-                      <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 line-clamp-2">
-                        {creator.bio}
-                      </p>
-                      <p className="mt-2 text-xs text-brand-text dark:text-brand font-medium">
-                        {creator.skills.slice(0, 4).join(' · ')}
-                      </p>
                     </div>
-                  </div>
-                </Link>
-              ))}
+                  </Link>
+                ))
+              )}
             </div>
           </div>
         </div>

@@ -1,6 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ShieldCheck, Star, MessageSquare, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  ArrowLeft,
+  ShieldCheck,
+  Star,
+  MessageSquare,
+  CheckCircle2,
+  AlertCircle,
+  Bookmark,
+  Bell,
+  Lock,
+  Unlock,
+  Trash2,
+} from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useMarketplaceData } from '../hooks/useMarketplaceData';
 import { formatTimestamp } from '../lib/firestoreService';
@@ -12,10 +24,23 @@ export function JobDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { userPrivate } = useAuth();
-  const { jobs, bids, submitBid, inviteToInterview, hireFreelancer } = useMarketplaceData();
+  const {
+    jobs,
+    bids,
+    subscriptions,
+    submitBid,
+    inviteToInterview,
+    hireFreelancer,
+    updateJobStatus,
+    deleteJob,
+    toggleSavedJob,
+    toggleCategorySubscription,
+  } = useMarketplaceData();
 
   const job = jobs.find((j) => j.id === id);
   const jobBids = useMemo(() => bids.filter((b) => b.jobId === id), [bids, id]);
+  const [manageBusy, setManageBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const [bidAmount, setBidAmount] = useState(job ? String(job.budgetMin) : '3500');
   const [deliveryDays, setDeliveryDays] = useState('4');
@@ -418,7 +443,7 @@ export function JobDetailPage() {
               <p className="mt-1 font-mono text-2xl font-bold text-neutral-900 dark:text-white tabular-nums">
                 {job.budgetMin.toLocaleString('ru-RU')}–{formatCurrency(job.budgetMax)}
                 <span className="text-sm font-normal text-neutral-500 dark:text-neutral-400 ml-1">
-                  {job.budgetType === 'fixed' ? 'фикс' : '/час'}
+                  {job.budgetType === 'fixed' ? 'за проект' : '/час'}
                 </span>
               </p>
             </div>
@@ -434,7 +459,7 @@ export function JobDetailPage() {
                 <span className="text-neutral-500 dark:text-neutral-400">Проверка</span>
                 <span className="inline-flex items-center gap-1 font-medium text-brand-text dark:text-brand">
                   <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                  {job.clientVerified ? 'Паспорт / ID проверен' : 'Email подтверждён'}
+                  {job.clientVerified ? 'Личность проверена' : 'Почта подтверждена'}
                 </span>
               </div>
               <div className="flex justify-between">
@@ -446,6 +471,127 @@ export function JobDetailPage() {
                 <span className="font-mono tabular-nums text-neutral-900 dark:text-white">{job.bidCount}</span>
               </div>
             </div>
+
+            {userPrivate && !isClientOwner && (
+              <div className="pt-4 border-t border-neutral-200 dark:border-dark-border space-y-2">
+                <button
+                  type="button"
+                  onClick={() => toggleSavedJob(job.id)}
+                  className={`w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                    userPrivate.savedJobIds?.includes(job.id)
+                      ? 'border-brand bg-brand-soft dark:bg-brand/15 text-brand-text dark:text-brand'
+                      : 'border-neutral-300 dark:border-dark-border text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-dark-elevated'
+                  }`}
+                >
+                  <Bookmark
+                    className={`w-3.5 h-3.5 ${userPrivate.savedJobIds?.includes(job.id) ? 'fill-current' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {userPrivate.savedJobIds?.includes(job.id) ? 'В избранном' : 'Сохранить в избранное'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleCategorySubscription(job.category)}
+                  className={`w-full inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                    subscriptions.some((s) => s.category === job.category)
+                      ? 'border-brand bg-brand-soft dark:bg-brand/15 text-brand-text dark:text-brand'
+                      : 'border-neutral-300 dark:border-dark-border text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-dark-elevated'
+                  }`}
+                >
+                  <Bell
+                    className={`w-3.5 h-3.5 ${
+                      subscriptions.some((s) => s.category === job.category) ? 'fill-current' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {subscriptions.some((s) => s.category === job.category)
+                      ? `Подписка на «${CATEGORY_LABELS[job.category]}»`
+                      : `Следить за «${CATEGORY_LABELS[job.category]}»`}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {isClientOwner && (
+              <div className="pt-4 border-t border-neutral-200 dark:border-dark-border space-y-2">
+                <p className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+                  Управление заказом
+                </p>
+                {(job.status === 'open' || job.status === 'closed') && (
+                  <button
+                    type="button"
+                    disabled={manageBusy}
+                    onClick={async () => {
+                      setManageBusy(true);
+                      try {
+                        await updateJobStatus(job, job.status === 'open' ? 'closed' : 'open');
+                      } finally {
+                        setManageBusy(false);
+                      }
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-neutral-300 dark:border-dark-border text-xs font-semibold text-neutral-700 dark:text-neutral-200 hover:bg-neutral-50 dark:hover:bg-dark-elevated disabled:opacity-50"
+                  >
+                    {job.status === 'open' ? (
+                      <>
+                        <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Закрыть приём откликов</span>
+                      </>
+                    ) : (
+                      <>
+                        <Unlock className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Открыть заказ снова</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                {!confirmDelete ? (
+                  <button
+                    type="button"
+                    disabled={manageBusy}
+                    onClick={() => setConfirmDelete(true)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-50"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Удалить заказ</span>
+                  </button>
+                ) : (
+                  <div className="rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 p-3 space-y-2">
+                    <p className="text-xs text-rose-800 dark:text-rose-200">
+                      Удалить заказ без возможности восстановления?
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={manageBusy}
+                        onClick={async () => {
+                          setManageBusy(true);
+                          try {
+                            await deleteJob(job);
+                            navigate('/jobs', { replace: true });
+                          } finally {
+                            setManageBusy(false);
+                          }
+                        }}
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700"
+                      >
+                        Да, удалить
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(false)}
+                        className="px-3 py-1.5 rounded-lg border border-neutral-300 dark:border-dark-border text-xs font-medium"
+                      >
+                        Отмена
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </aside>
       </div>
@@ -463,7 +609,7 @@ export function JobDetailPage() {
               Нанять {hiringBid.freelancerName}
             </h2>
             <p className="text-sm text-neutral-600 dark:text-neutral-300">
-              Сумма контракта: <strong className="font-mono tabular-nums">{formatCurrency(hiringBid.amount)}</strong>. Выберите схему эскроу-этапов:
+              Сумма сделки: <strong className="font-mono tabular-nums">{formatCurrency(hiringBid.amount)}</strong>. Выберите схему этапов защищённого счёта:
             </p>
 
             <div className="space-y-2">

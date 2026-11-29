@@ -7,7 +7,7 @@ import { Footer } from './Footer';
 import { ToastContainer } from './ToastContainer';
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { userPrivate, isDemoSession } = useAuth();
+  const { userPrivate } = useAuth();
 
   return (
     <div className="min-h-screen flex flex-col bg-white dark:bg-dark-canvas text-neutral-900 dark:text-neutral-100">
@@ -19,7 +19,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
-                Аккаунт подростка ожидает подтверждения родителя или опекуна ({userPrivate.parentEmail}). Вы можете смотреть заказы, но отклики и чат пока ограничены.
+                Аккаунт подростка (14–17 лет) ожидает подтверждения родителя или опекуна ({userPrivate.parentEmail}). Вы можете смотреть заказы, но отклики и чат пока ограничены.
               </span>
             </div>
             <Link
@@ -38,24 +38,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
             <ShieldAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>
               {userPrivate.accountStatus === 'blocked_coppa'
-                ? 'Ограничение по возрасту (<13 лет): действия в аккаунте отключены.'
+                ? 'Ограничение по возрасту (младше 14 лет): действия в аккаунте отключены.'
                 : userPrivate.isBanned
                   ? 'Аккаунт заблокирован службой модерации VibeWorking.'
                   : 'Согласие родителя отозвано. Работа аккаунта приостановлена до повторного подтверждения.'}
             </span>
-          </div>
-        </div>
-      )}
-
-      {isDemoSession && (
-        <div className="bg-brand-soft dark:bg-brand/10 border-b border-brand-border dark:border-brand/25">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-brand-ink dark:text-neutral-100">
-            <span>
-              Демо-режим ({userPrivate?.displayName} · {userPrivate?.role === 'client' ? 'Заказчик' : 'Исполнитель'})
-            </span>
-            <Link to="/auth" className="font-semibold text-brand-text dark:text-brand underline underline-offset-2 whitespace-nowrap">
-              Сменить роль или войти через Google
-            </Link>
           </div>
         </div>
       )}

@@ -28,7 +28,7 @@ export function ContractsPage() {
       <div className="pb-6 border-b border-neutral-200 dark:border-dark-border flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-neutral-900 dark:text-white">
-            Контракты и эскроу
+            Безопасные сделки и защищённый счёт
           </h1>
           <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
             Управляйте поэтапной оплатой в рублях, сдачей работ и безопасными выплатами.
@@ -45,7 +45,7 @@ export function ContractsPage() {
           </p>
         </div>
         <div className="bg-white dark:bg-dark-surface border border-neutral-200 dark:border-dark-border rounded-xl p-5">
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">Зарезервировано в эскроу (заказчик)</p>
+          <p className="text-xs text-neutral-500 dark:text-neutral-400">На защищённом счёте (заказчик)</p>
           <p className="mt-1 font-mono text-2xl font-bold text-neutral-900 dark:text-white tabular-nums">
             {formatCurrency(totalEscrowHeld)}
           </p>
@@ -97,7 +97,7 @@ export function ContractsPage() {
                       {contract.clientName} &rarr; {contract.freelancerName}
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span>{contract.escrowFunded ? 'Эскроу пополнен' : 'Ожидает пополнения эскроу'}</span>
+                    <span>{contract.escrowFunded ? 'Оплата зарезервирована' : 'Ожидает резерва оплаты'}</span>
                   </div>
 
                   <h2 className="text-lg font-semibold text-neutral-900 dark:text-white truncate">
@@ -133,7 +133,7 @@ export function ContractsPage() {
                     to={`/contracts/${contract.id}`}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-neutral-900 dark:bg-brand text-white dark:text-brand-ink text-xs font-semibold hover:bg-brand hover:text-brand-ink dark:hover:bg-brand-hover transition-colors whitespace-nowrap"
                   >
-                    <span>Открыть контракт</span>
+                    <span>Открыть сделку</span>
                     <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </Link>
                 </div>

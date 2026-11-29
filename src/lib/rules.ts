@@ -61,10 +61,10 @@ export function evaluateAgeFromDob(dobString: string, now: Date = new Date()): A
     age--;
   }
 
-  if (age < 13) {
+  if (age < 14) {
     return {
       age,
-      ageGroup: 'under_13',
+      ageGroup: 'under_14',
       ageGroupLabel: 'Unverified',
       accountStatus: 'blocked_coppa',
       parentalConsentStatus: 'not_required',
@@ -74,8 +74,8 @@ export function evaluateAgeFromDob(dobString: string, now: Date = new Date()): A
   if (age <= 17) {
     return {
       age,
-      ageGroup: '13_17',
-      ageGroupLabel: '13–17 Teen Creator',
+      ageGroup: '14_17',
+      ageGroupLabel: '14–18 Teen Creator',
       accountStatus: 'pending_parental_consent',
       parentalConsentStatus: 'pending',
     };
@@ -84,7 +84,7 @@ export function evaluateAgeFromDob(dobString: string, now: Date = new Date()): A
   return {
     age,
     ageGroup: '18_plus',
-    ageGroupLabel: '18+ Verified Member',
+    ageGroupLabel: age === 18 ? '14–18 Teen Creator' : '18+ Verified Member',
     accountStatus: 'active',
     parentalConsentStatus: 'not_required',
   };
@@ -100,7 +100,7 @@ export function canPerformMarketplaceActions(
   if (accountStatus === 'blocked_coppa') {
     return {
       allowed: false,
-      reason: 'Регистрация и заказы доступны пользователям от 13 лет согласно правилам защиты несовершеннолетних.',
+      reason: 'Регистрация и работа на платформе доступны пользователям от 14 лет (ст. 26 ГК РФ).',
     };
   }
   if (accountStatus === 'pending_parental_consent') {
@@ -178,7 +178,7 @@ export function sanitizePreHireMessage(
     sanitizedText: result,
     wasFiltered,
     reason: wasFiltered
-      ? 'Для безопасности подростков контакты и ссылки на мессенджеры скрываются до заключения контракта.'
+      ? 'Для безопасности молодых участников контакты и ссылки на мессенджеры скрываются до заключения сделки.'
       : undefined,
   };
 }
@@ -189,10 +189,10 @@ export function fundEscrowBalance(
   alreadyFunded: boolean
 ): { nextWalletBalance: number; nextEscrowBalance: number } {
   if (alreadyFunded) {
-    throw new Error('Эскроу по этому контракту уже пополнено.');
+    throw new Error('Защищённый счёт по этому договору уже пополнен.');
   }
   if (contractAmount <= 0) {
-    throw new Error('Сумма контракта должна быть больше нуля.');
+    throw new Error('Сумма договора должна быть больше нуля.');
   }
   if (walletBalance < contractAmount) {
     throw new Error(
@@ -214,7 +214,7 @@ export function submitMilestoneDeliverable(
 ): Milestone[] {
   const index = milestones.findIndex((m) => m.id === milestoneId);
   if (index === -1) {
-    throw new Error('Этап контракта не найден.');
+    throw new Error('Этап договора не найден.');
   }
   const current = milestones[index];
   if (current.status === 'approved') {
@@ -250,11 +250,11 @@ export function approveMilestoneAndRelease(
   contractCompleted: boolean;
 } {
   if (!escrowFunded) {
-    throw new Error('Заказчик должен пополнить эскроу перед приёмкой этапа.');
+    throw new Error('Заказчик должен пополнить защищённый счёт перед приёмкой этапа.');
   }
   const target = milestones.find((m) => m.id === milestoneId);
   if (!target) {
-    throw new Error('Этап контракта не найден.');
+    throw new Error('Этап договора не найден.');
   }
   if (target.status === 'approved') {
     throw new Error('Этот этап уже принят.');
@@ -263,7 +263,7 @@ export function approveMilestoneAndRelease(
     throw new Error('Исполнитель ещё не сдал работу по этому этапу.');
   }
   if (escrowBalance < target.amount) {
-    throw new Error('Недостаточно средств на эскроу-счёте.');
+    throw new Error('Недостаточно средств на защищённом счёте.');
   }
 
   const nextMilestones: Milestone[] = milestones.map((m) =>

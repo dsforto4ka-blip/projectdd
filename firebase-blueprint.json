@@ -10,7 +10,7 @@
         "displayName": { "type": "string", "maxLength": 80 },
         "role": { "type": "string", "enum": ["freelancer", "client"] },
         "dob": { "type": "string", "maxLength": 20 },
-        "ageGroup": { "type": "string", "enum": ["under_13", "13_17", "18_plus", "unverified"] },
+        "ageGroup": { "type": "string", "enum": ["under_14", "14_17", "under_13", "13_17", "18_plus", "unverified"] },
         "parentEmail": { "type": "string", "maxLength": 200 },
         "parentalConsentStatus": { "type": "string", "enum": ["not_required", "pending", "approved", "revoked"] },
         "parentConsentId": { "type": "string", "maxLength": 128 },
@@ -21,6 +21,7 @@
         "emailVerified": { "type": "boolean" },
         "idVerified": { "type": "boolean" },
         "isBanned": { "type": "boolean" },
+        "savedJobIds": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -35,7 +36,7 @@
         "displayName": { "type": "string", "maxLength": 80 },
         "photoURL": { "type": "string", "maxLength": 500 },
         "role": { "type": "string", "enum": ["freelancer", "client"] },
-        "ageGroupLabel": { "type": "string", "enum": ["13–17 Teen Creator", "18+ Verified Member", "Unverified"] },
+        "ageGroupLabel": { "type": "string", "enum": ["14–18 Teen Creator", "13–17 Teen Creator", "18+ Verified Member", "Unverified"] },
         "bio": { "type": "string", "maxLength": 500 },
         "skills": { "type": "array" },
         "portfolio": { "type": "array" },
@@ -229,6 +230,20 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "title", "body", "link", "read", "createdAt"]
+    },
+    "CategorySubscription": {
+      "title": "CategorySubscription",
+      "description": "Non-PII subscription linking a user UID to a job category for instant site and email alerts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["Graphic Design", "Video Editing", "Social Media", "Tutoring", "Writing", "Web Basics", "Audio & Music"] },
+        "emailEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "category", "emailEnabled", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -275,6 +290,10 @@
     "/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/Notification" },
       "description": "In-app notifications per user."
+    },
+    "/categorySubscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/CategorySubscription" },
+      "description": "User subscriptions to job categories for site and email notifications."
     }
   }
 }

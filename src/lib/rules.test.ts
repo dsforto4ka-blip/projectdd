@@ -23,19 +23,19 @@ test('formatCurrency formats Russian Rubles cleanly', () => {
   assert.match(formatCurrency(7000.5), /7\s?000,5\s₽/);
 });
 
-test('age gate blocks <13, requires parental consent for 13-17, activates 18+', () => {
+test('age gate blocks <14, requires parental consent for 14-17, activates 18+', () => {
   const ref = new Date('2026-11-18T12:00:00Z');
 
-  const child = evaluateAgeFromDob('2015-05-01', ref);
-  assert.equal(child.ageGroup, 'under_13');
+  const child = evaluateAgeFromDob('2013-05-01', ref);
+  assert.equal(child.ageGroup, 'under_14');
   assert.equal(child.accountStatus, 'blocked_coppa');
 
   const teen = evaluateAgeFromDob('2010-03-10', ref);
-  assert.equal(teen.ageGroup, '13_17');
+  assert.equal(teen.ageGroup, '14_17');
   assert.equal(teen.accountStatus, 'pending_parental_consent');
   assert.equal(teen.parentalConsentStatus, 'pending');
 
-  const adult = evaluateAgeFromDob('2004-01-15', ref);
+  const adult = evaluateAgeFromDob('2008-01-15', ref);
   assert.equal(adult.ageGroup, '18_plus');
   assert.equal(adult.accountStatus, 'active');
   assert.equal(adult.parentalConsentStatus, 'not_required');

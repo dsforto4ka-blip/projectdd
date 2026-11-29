@@ -1,11 +1,15 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  createUserWithEmailAndPassword,
   isSignInWithEmailLink,
   onAuthStateChanged,
+  sendEmailVerification,
   sendSignInLinkToEmail,
+  signInWithEmailAndPassword,
   signInWithEmailLink,
   signInWithPopup,
   signOut,
+  updateProfile,
   type User as FirebaseUser,
 } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
@@ -23,34 +27,55 @@ import { ADMIN_BOOTSTRAP_EMAIL, evaluateAgeFromDob } from '../lib/rules';
 import { useAppStore } from '../lib/store';
 import type { PublicProfile, UserPrivate, UserRole } from '../types';
 
-export type DemoPreset = 'teen' | 'pending_teen' | 'client' | 'admin';
-
 interface AuthContextValue {
   authReady: boolean;
   firebaseUser: FirebaseUser | null;
-  isDemoSession: boolean;
   isAdmin: boolean;
   userPrivate: UserPrivate | null;
   publicProfile: PublicProfile | null;
   signInWithGoogle: () => Promise<void>;
-  sendPasswordlessEmailLink: (email: string) => Promise<{ mode: 'firebase_link' | 'otp_preview'; previewOtp?: string }>;
-  verifyEmailOtpPreview: (email: string, otp: string) => Promise<void>;
+  sendEmailOtp: (email: string) => Promise<{ cooldownSeconds: number }>;
+  verifyEmailOtp: (email: string, code: string) => Promise<string>;
+  registerWithEmailAfterOtp: (email: string, password: string, displayName: string) => Promise<void>;
+  signInWithEmailPassword: (email: string, password: string) => Promise<void>;
+  sendPasswordlessEmailLink: (email: string) => Promise<void>;
   completeEmailLinkIfPresent: (fallbackEmail?: string) => Promise<boolean>;
   completeOnboarding: (payload: {
     displayName: string;
     role: UserRole;
     dob: string;
     parentEmail?: string;
-  }) => Promise<{ status: UserPrivate['accountStatus']; consentId?: string }>;
+  }) => Promise<{ status: UserPrivate['accountStatus']; consentId?: string; parentEmailSent?: boolean }>;
   switchRole: (nextRole: UserRole) => Promise<void>;
-  enterDemoSession: (preset: DemoPreset) => void;
   logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
 const EMAIL_STORAGE_KEY = 'vibeworking_email_for_signin';
-const OTP_STORAGE_KEY = 'vibeworking_pending_otp';
+
+function mapFirebaseAuthError(error: unknown, fallback: string): string {
+  const code = (error as { code?: string })?.code || '';
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'Аккаунт с этой почтой уже зарегистрирован. Перейдите на вкладку «Вход по паролю» или войдите через Google.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'Неверная электронная почта или пароль.';
+    case 'auth/weak-password':
+      return 'Пароль слишком простой. Используйте минимум 6 символов.';
+    case 'auth/too-many-requests':
+      return 'Слишком много попыток. Подождите немного и попробуйте снова.';
+    case 'auth/operation-not-allowed':
+      return 'Вход по почте не включён в настройках Firebase Console (Authentication → Sign-in method → Email/Password).';
+    case 'auth/unauthorized-domain':
+      return 'Этот домен ещё не добавлен в Firebase Console → Authentication → Settings → Authorized domains.';
+    case 'auth/popup-closed-by-user':
+      return 'Окно входа через Google было закрыто до завершения авторизации.';
+    default:
+      return error instanceof Error && error.message ? error.message : fallback;
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
@@ -58,16 +83,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [liveUserPrivate, setLiveUserPrivate] = useState<UserPrivate | null>(null);
   const [livePublicProfile, setLivePublicProfile] = useState<PublicProfile | null>(null);
   const [liveAdminClaim, setLiveAdminClaim] = useState(false);
-  const [demoUid, setDemoUid] = useState<string | null>(null);
 
-  const demoUsers = useAppStore((s) => s.demoUsers);
-  const demoProfiles = useAppStore((s) => s.demoProfiles);
-  const setDemoUsers = useAppStore((s) => s.setDemoUsers);
-  const setDemoProfiles = useAppStore((s) => s.setDemoProfiles);
-  const setDemoConsents = useAppStore((s) => s.setDemoConsents);
   const pushToast = useAppStore((s) => s.pushToast);
 
-  // Listen to Firebase Auth state
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
@@ -76,14 +94,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLivePublicProfile(null);
         setLiveAdminClaim(false);
         setAuthReady(true);
-      } else {
-        setDemoUid(null);
       }
     });
     return () => unsub();
   }, []);
 
-  // Attach Firestore listeners only when authenticated
   useEffect(() => {
     if (!firebaseUser) return;
     let active = true;
@@ -111,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             emailVerified: firebaseUser.emailVerified,
             idVerified: false,
             isBanned: false,
+            savedJobIds: [],
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
           };
@@ -175,7 +191,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [firebaseUser]);
 
-  // Sync public profile accountStatus if private account became active (e.g. after parent approval)
   useEffect(() => {
     if (!firebaseUser || !liveUserPrivate || !livePublicProfile) return;
     if (liveUserPrivate.accountStatus !== livePublicProfile.accountStatus) {
@@ -185,130 +200,121 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [firebaseUser, liveUserPrivate, livePublicProfile]);
 
-  const userPrivate = useMemo(() => {
-    if (firebaseUser) return liveUserPrivate;
-    if (demoUid) return demoUsers.find((u) => u.uid === demoUid) || null;
-    return null;
-  }, [firebaseUser, liveUserPrivate, demoUid, demoUsers]);
-
-  const publicProfile = useMemo(() => {
-    if (firebaseUser) return livePublicProfile;
-    if (demoUid) return demoProfiles.find((p) => p.uid === demoUid) || null;
-    return null;
-  }, [firebaseUser, livePublicProfile, demoUid, demoProfiles]);
-
-  const isDemoSession = Boolean(!firebaseUser && demoUid);
-  const isAdmin = firebaseUser ? liveAdminClaim : demoUid === 'demo_admin_1';
+  const userPrivate = useMemo(() => (firebaseUser ? liveUserPrivate : null), [firebaseUser, liveUserPrivate]);
+  const publicProfile = useMemo(() => (firebaseUser ? livePublicProfile : null), [firebaseUser, livePublicProfile]);
+  const isAdmin = firebaseUser ? liveAdminClaim : false;
 
   const signInWithGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (error) {
+      throw new Error(mapFirebaseAuthError(error, 'Не удалось войти через Google.'));
+    }
   };
 
-  const sendPasswordlessEmailLink = async (
-    email: string
-  ): Promise<{ mode: 'firebase_link' | 'otp_preview'; previewOtp?: string }> => {
+  const sendEmailOtp = async (email: string): Promise<{ cooldownSeconds: number }> => {
+    const cleanEmail = email.trim().toLowerCase();
+    const res = await fetch('/api/auth/send-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      code?: string;
+      error?: string;
+      cooldownSeconds?: number;
+    };
+    if (!res.ok || !data.ok) {
+      const err = new Error(data.error || 'Не удалось отправить код на почту.') as Error & { code?: string };
+      if (data.code) err.code = data.code;
+      throw err;
+    }
+    return { cooldownSeconds: data.cooldownSeconds || 60 };
+  };
+
+  const verifyEmailOtp = async (email: string, code: string): Promise<string> => {
+    const res = await fetch('/api/auth/verify-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: email.trim().toLowerCase(), code: code.trim() }),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      verificationToken?: string;
+      error?: string;
+    };
+    if (!res.ok || !data.ok || !data.verificationToken) {
+      throw new Error(data.error || 'Неверный код подтверждения.');
+    }
+    return data.verificationToken;
+  };
+
+  const registerWithEmailAfterOtp = async (
+    email: string,
+    password: string,
+    displayName: string
+  ): Promise<void> => {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = displayName.trim().slice(0, 80) || cleanEmail.split('@')[0];
+    try {
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
+      await sendEmailVerification(cred.user).catch(() => {});
+    } catch (error) {
+      throw new Error(mapFirebaseAuthError(error, 'Не удалось завершить регистрацию по почте.'));
+    }
+  };
+
+  const signInWithEmailPassword = async (email: string, password: string): Promise<void> => {
+    try {
+      await signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+    } catch (error) {
+      throw new Error(mapFirebaseAuthError(error, 'Не удалось войти по почте и паролю.'));
+    }
+  };
+
+  const sendPasswordlessEmailLink = async (email: string): Promise<void> => {
     const cleanEmail = email.trim().toLowerCase();
     const basePath = `${window.location.origin}${window.location.pathname}`;
     const actionCodeSettings = {
       url: `${basePath}?finishEmailSignIn=1`,
       handleCodeInApp: true,
     };
-
     try {
       await sendSignInLinkToEmail(auth, cleanEmail, actionCodeSettings);
-      window.localStorage.setItem(EMAIL_STORAGE_KEY, cleanEmail);
-      return { mode: 'firebase_link' };
-    } catch (error: unknown) {
-      const code = (error as { code?: string })?.code || '';
-      if (code === 'auth/too-many-requests') {
-        throw new Error('Слишком много попыток, попробуйте позже.');
+      try {
+        window.localStorage.setItem(EMAIL_STORAGE_KEY, cleanEmail);
+      } catch {
+        // Ignore storage errors
       }
-      // If Email Link provider is not enabled yet in Firebase Console, offer clear 6-digit OTP sandbox flow
-      const otp = String(Math.floor(100000 + Math.random() * 900000));
-      window.localStorage.setItem(
-        OTP_STORAGE_KEY,
-        JSON.stringify({ email: cleanEmail, otp, expiresAt: Date.now() + 10 * 60 * 1000, attempts: 0 })
+    } catch (error) {
+      throw new Error(
+        mapFirebaseAuthError(
+          error,
+          'Не удалось отправить ссылку для входа. Убедитесь, что в Firebase Console включён метод Email link (passwordless sign-in).'
+        )
       );
-      return { mode: 'otp_preview', previewOtp: otp };
     }
-  };
-
-  const verifyEmailOtpPreview = async (email: string, otp: string) => {
-    const raw = window.localStorage.getItem(OTP_STORAGE_KEY);
-    if (!raw) {
-      throw new Error('Код не найден или истёк. Запросите новый код.');
-    }
-    const parsed = JSON.parse(raw) as { email: string; otp: string; expiresAt: number; attempts: number };
-    if (Date.now() > parsed.expiresAt) {
-      window.localStorage.removeItem(OTP_STORAGE_KEY);
-      throw new Error('Срок действия кода или ссылки истёк. Запросите новый.');
-    }
-    if (parsed.attempts >= 5) {
-      throw new Error('Слишком много попыток, попробуйте позже.');
-    }
-    if (parsed.email !== email.trim().toLowerCase() || parsed.otp !== otp.trim()) {
-      parsed.attempts += 1;
-      window.localStorage.setItem(OTP_STORAGE_KEY, JSON.stringify(parsed));
-      throw new Error('Неверный 6-значный код подтверждения.');
-    }
-
-    window.localStorage.removeItem(OTP_STORAGE_KEY);
-    const cleanEmail = email.trim().toLowerCase();
-    const newUid = `otp_${cleanEmail.replace(/[^a-zA-Z0-9]/g, '_')}`;
-    const existingUser = demoUsers.find((u) => u.uid === newUid);
-    if (!existingUser) {
-      const now = new Date().toISOString();
-      const name = cleanEmail.split('@')[0];
-      const userObj: UserPrivate = {
-        uid: newUid,
-        email: cleanEmail,
-        displayName: name,
-        role: 'freelancer',
-        ageGroup: 'unverified',
-        parentalConsentStatus: 'not_required',
-        accountStatus: 'onboarding',
-        walletBalance: 25000,
-        escrowHeld: 0,
-        earnedBalance: 0,
-        emailVerified: true,
-        idVerified: false,
-        isBanned: false,
-        createdAt: now,
-        updatedAt: now,
-      };
-      const profileObj: PublicProfile = {
-        uid: newUid,
-        displayName: name,
-        photoURL: '',
-        role: 'freelancer',
-        ageGroupLabel: 'Unverified',
-        bio: '',
-        skills: [],
-        portfolio: [],
-        timezone: 'Europe/Moscow',
-        availability: 'weekends',
-        rating: 0,
-        reviewCount: 0,
-        completedJobs: 0,
-        idVerified: false,
-        emailVerified: true,
-        accountStatus: 'onboarding',
-        updatedAt: now,
-      };
-      setDemoUsers((prev) => [...prev, userObj]);
-      setDemoProfiles((prev) => [...prev, profileObj]);
-    }
-    setDemoUid(newUid);
   };
 
   const completeEmailLinkIfPresent = async (fallbackEmail?: string): Promise<boolean> => {
     if (!isSignInWithEmailLink(auth, window.location.href)) return false;
-    const savedEmail = window.localStorage.getItem(EMAIL_STORAGE_KEY) || fallbackEmail;
+    let savedEmail = fallbackEmail || '';
+    try {
+      savedEmail = window.localStorage.getItem(EMAIL_STORAGE_KEY) || savedEmail;
+    } catch {
+      // Ignore storage errors
+    }
     if (!savedEmail) {
-      throw new Error('Введите свой email для подтверждения ссылки входа.');
+      throw new Error('Введите вашу почту повторно, чтобы подтвердить вход по ссылке из письма.');
     }
     await signInWithEmailLink(auth, savedEmail, window.location.href);
-    window.localStorage.removeItem(EMAIL_STORAGE_KEY);
+    try {
+      window.localStorage.removeItem(EMAIL_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
     return true;
   };
 
@@ -317,179 +323,97 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     role: UserRole;
     dob: string;
     parentEmail?: string;
-  }): Promise<{ status: UserPrivate['accountStatus']; consentId?: string }> => {
-    if (!userPrivate) throw new Error('Требуется вход в аккаунт.');
-    const evalResult = evaluateAgeFromDob(payload.dob);
+  }): Promise<{ status: UserPrivate['accountStatus']; consentId?: string; parentEmailSent?: boolean }> => {
+    if (!firebaseUser || !userPrivate) throw new Error('Требуется вход в аккаунт.');
 
-    let consentId = userPrivate.parentConsentId || '';
-    if (evalResult.ageGroup === '13_17') {
-      if (!payload.parentEmail || !payload.parentEmail.includes('@')) {
-        throw new Error('Для участников 13–17 лет нужен корректный email родителя или опекуна.');
+    const cleanName = payload.displayName.trim().slice(0, 80);
+    if (!cleanName) throw new Error('Укажите отображаемое имя.');
+
+    const evalRes = evaluateAgeFromDob(payload.dob);
+
+    let consentId: string | undefined;
+    let cleanParentEmail: string | undefined;
+    let parentEmailSent = false;
+
+    if (evalRes.ageGroup === '14_17') {
+      cleanParentEmail = (payload.parentEmail || '').trim().toLowerCase();
+      if (!cleanParentEmail || !cleanParentEmail.includes('@')) {
+        throw new Error('Для участников 14–17 лет нужен корректный адрес почты родителя или опекуна.');
       }
-      if (payload.parentEmail.trim().toLowerCase() === userPrivate.email.toLowerCase()) {
-        throw new Error('Email родителя должен отличаться от вашего собственного email.');
+      if (cleanParentEmail === userPrivate.email.toLowerCase()) {
+        throw new Error('Почта родителя должна отличаться от вашей собственной.');
       }
       consentId = generateId('consent');
-      const consentRecord = {
+      await createParentConsentDoc({
         id: consentId,
         teenUid: userPrivate.uid,
-        teenName: payload.displayName.trim(),
-        parentEmail: payload.parentEmail.trim().toLowerCase(),
-        status: 'pending' as const,
+        teenName: cleanName,
+        parentEmail: cleanParentEmail,
+        status: 'pending',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-      };
+      });
 
-      if (firebaseUser) {
-        await createParentConsentDoc(consentRecord);
-      } else {
-        setDemoConsents((prev) => [...prev, consentRecord]);
+      try {
+        const idToken = await firebaseUser.getIdToken();
+        const res = await fetch('/api/notifications/parent-consent', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            parentEmail: cleanParentEmail,
+            teenName: cleanName,
+            consentId,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { sent?: boolean };
+        parentEmailSent = Boolean(data.sent);
+      } catch {
+        parentEmailSent = false;
       }
     }
 
-    const safeName = payload.displayName.trim().slice(0, 80);
-    const safeParentEmail = (payload.parentEmail?.trim().toLowerCase() || '').slice(0, 200);
+    const privatePatch: Partial<UserPrivate> = {
+      displayName: cleanName,
+      role: payload.role,
+      dob: payload.dob,
+      ageGroup: evalRes.ageGroup,
+      parentalConsentStatus: evalRes.parentalConsentStatus,
+      accountStatus: evalRes.accountStatus,
+      ...(cleanParentEmail ? { parentEmail: cleanParentEmail } : {}),
+      ...(consentId ? { parentConsentId: consentId } : {}),
+    };
 
-    if (firebaseUser) {
-      await updateUserPrivateDoc(userPrivate.uid, {
-        displayName: safeName,
-        role: payload.role,
-        dob: payload.dob.slice(0, 20),
-        ageGroup: evalResult.ageGroup,
-        parentEmail: safeParentEmail,
-        parentalConsentStatus: evalResult.parentalConsentStatus,
-        parentConsentId: consentId,
-        accountStatus: evalResult.accountStatus,
-      });
-      await updatePublicProfileDoc(userPrivate.uid, {
-        displayName: safeName,
-        role: payload.role,
-        ageGroupLabel: evalResult.ageGroupLabel,
-        accountStatus: evalResult.accountStatus,
-      });
-    } else {
-      const now = new Date().toISOString();
-      setDemoUsers((prev) =>
-        prev.map((u) =>
-          u.uid === userPrivate.uid
-            ? {
-                ...u,
-                displayName: payload.displayName.trim(),
-                role: payload.role,
-                dob: payload.dob,
-                ageGroup: evalResult.ageGroup,
-                parentEmail: payload.parentEmail?.trim().toLowerCase() || '',
-                parentalConsentStatus: evalResult.parentalConsentStatus,
-                parentConsentId: consentId,
-                accountStatus: evalResult.accountStatus,
-                updatedAt: now,
-              }
-            : u
-        )
-      );
-      setDemoProfiles((prev) =>
-        prev.map((p) =>
-          p.uid === userPrivate.uid
-            ? {
-                ...p,
-                displayName: payload.displayName.trim(),
-                role: payload.role,
-                ageGroupLabel: evalResult.ageGroupLabel,
-                accountStatus: evalResult.accountStatus,
-                updatedAt: now,
-              }
-            : p
-        )
-      );
-    }
+    const publicPatch: Partial<PublicProfile> = {
+      displayName: cleanName,
+      role: payload.role,
+      ageGroupLabel: evalRes.ageGroupLabel,
+      accountStatus: evalRes.accountStatus,
+    };
 
-    return { status: evalResult.accountStatus, consentId };
+    await updateUserPrivateDoc(firebaseUser.uid, privatePatch);
+    await updatePublicProfileDoc(firebaseUser.uid, publicPatch);
+
+    return { status: evalRes.accountStatus, consentId, parentEmailSent };
   };
 
   const switchRole = async (nextRole: UserRole) => {
-    if (!userPrivate) return;
-    if (firebaseUser) {
-      await updateUserPrivateDoc(userPrivate.uid, { role: nextRole });
-      await updatePublicProfileDoc(userPrivate.uid, { role: nextRole });
-    } else {
-      setDemoUsers((prev) =>
-        prev.map((u) => (u.uid === userPrivate.uid ? { ...u, role: nextRole } : u))
-      );
-      setDemoProfiles((prev) =>
-        prev.map((p) => (p.uid === userPrivate.uid ? { ...p, role: nextRole } : p))
-      );
-    }
-    pushToast('info', `Режим переключён: ${nextRole === 'client' ? 'Заказчик (нанимаю)' : 'Исполнитель (работаю)'}.`);
-  };
-
-  const enterDemoSession = (preset: DemoPreset) => {
-    if (preset === 'teen') {
-      setDemoUid('demo_teen_1');
-      return;
-    }
-    if (preset === 'client') {
-      setDemoUid('demo_client_1');
-      return;
-    }
-    if (preset === 'admin') {
-      setDemoUid('demo_admin_1');
-      return;
-    }
-    // Create or select pending teen onboarding state
-    const pendingId = 'demo_teen_pending';
-    if (!demoUsers.some((u) => u.uid === pendingId)) {
-      const now = new Date().toISOString();
-      setDemoUsers((prev) => [
-        ...prev,
-        {
-          uid: pendingId,
-          email: 'egor.smirnov@teen.example.ru',
-          displayName: 'Егор Смирнов',
-          role: 'freelancer',
-          ageGroup: 'unverified',
-          parentalConsentStatus: 'not_required',
-          accountStatus: 'onboarding',
-          walletBalance: 10000,
-          escrowHeld: 0,
-          earnedBalance: 0,
-          emailVerified: true,
-          idVerified: false,
-          isBanned: false,
-          createdAt: now,
-          updatedAt: now,
-        },
-      ]);
-      setDemoProfiles((prev) => [
-        ...prev,
-        {
-          uid: pendingId,
-          displayName: 'Егор Смирнов',
-          photoURL: '',
-          role: 'freelancer',
-          ageGroupLabel: 'Unverified',
-          bio: '',
-          skills: [],
-          portfolio: [],
-          timezone: 'Europe/Moscow',
-          availability: 'weekends',
-          rating: 0,
-          reviewCount: 0,
-          completedJobs: 0,
-          idVerified: false,
-          emailVerified: true,
-          accountStatus: 'onboarding',
-          updatedAt: now,
-        },
-      ]);
-    }
-    setDemoUid(pendingId);
+    if (!firebaseUser || !userPrivate) return;
+    await updateUserPrivateDoc(firebaseUser.uid, { role: nextRole });
+    await updatePublicProfileDoc(firebaseUser.uid, { role: nextRole });
+    pushToast(
+      'success',
+      nextRole === 'client' ? 'Включён режим заказчика.' : 'Включён режим исполнителя.'
+    );
   };
 
   const logout = async () => {
-    setDemoUid(null);
     if (firebaseUser) {
       await signOut(auth);
     }
+    pushToast('info', 'Вы вышли из аккаунта.');
   };
 
   return (
@@ -497,17 +421,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         authReady,
         firebaseUser,
-        isDemoSession,
         isAdmin,
         userPrivate,
         publicProfile,
         signInWithGoogle,
+        sendEmailOtp,
+        verifyEmailOtp,
+        registerWithEmailAfterOtp,
+        signInWithEmailPassword,
         sendPasswordlessEmailLink,
-        verifyEmailOtpPreview,
         completeEmailLinkIfPresent,
         completeOnboarding,
         switchRole,
-        enterDemoSession,
         logout,
       }}
     >

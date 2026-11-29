@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { BrowserRouter, HashRouter, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
-import { AuthProvider, useAuth } from './hooks/useAuth';
+import { AuthProvider } from './hooks/useAuth';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
@@ -21,21 +21,13 @@ const useHashRouting =
   import.meta.env.PROD ||
   (typeof window !== 'undefined' && window.location.hostname.endsWith('.github.io'));
 
-function AutostartHandler() {
+function EmailLinkHandler() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
-  const { enterDemoSession, userPrivate } = useAuth();
   const searchParams =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-  const autostart = params.get('autostart') || searchParams?.get('autostart');
   const finishEmailSignIn =
     params.get('finishEmailSignIn') || searchParams?.get('finishEmailSignIn');
-
-  useEffect(() => {
-    if (autostart === '1' && !userPrivate) {
-      enterDemoSession('teen');
-    }
-  }, [autostart, userPrivate, enterDemoSession]);
 
   useEffect(() => {
     if (finishEmailSignIn === '1') {
@@ -53,7 +45,7 @@ export default function App() {
     <ErrorBoundary>
       <AuthProvider>
         <Router>
-          <AutostartHandler />
+          <EmailLinkHandler />
           <Layout>
             <Routes>
               <Route path="/" element={<LandingPage />} />

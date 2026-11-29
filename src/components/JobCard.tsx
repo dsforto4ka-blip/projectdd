@@ -1,17 +1,19 @@
 import { Link } from 'react-router-dom';
-import { ShieldCheck, ArrowUpRight } from 'lucide-react';
+import { ShieldCheck, ArrowUpRight, Bookmark } from 'lucide-react';
 import { CATEGORY_LABELS, LEVEL_LABELS, type Job } from '../types';
 import { formatTimestamp } from '../lib/firestoreService';
 import { formatCurrency } from '../lib/rules';
 
 interface JobCardProps {
   job: Job;
+  isSaved?: boolean;
+  onToggleSave?: (jobId: string) => void;
 }
 
-export function JobCard({ job }: JobCardProps) {
+export function JobCard({ job, isSaved = false, onToggleSave }: JobCardProps) {
   const budgetLabel =
     job.budgetType === 'fixed'
-      ? `${job.budgetMin.toLocaleString('ru-RU')}–${formatCurrency(job.budgetMax)} · Фикс`
+      ? `${job.budgetMin.toLocaleString('ru-RU')}–${formatCurrency(job.budgetMax)} · За проект`
       : `${job.budgetMin.toLocaleString('ru-RU')}–${formatCurrency(job.budgetMax)}/час`;
 
   return (
@@ -60,13 +62,30 @@ export function JobCard({ job }: JobCardProps) {
           <p className="font-mono text-base font-semibold text-neutral-900 dark:text-white tabular-nums whitespace-nowrap">
             {budgetLabel}
           </p>
-          <Link
-            to={`/jobs/${job.id}`}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-neutral-900 dark:bg-brand text-white dark:text-brand-ink hover:bg-brand hover:text-brand-ink dark:hover:bg-brand-hover transition-colors whitespace-nowrap shrink-0"
-          >
-            <span>Подробнее</span>
-            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-          </Link>
+          <div className="flex items-center gap-2">
+            {onToggleSave && (
+              <button
+                type="button"
+                onClick={() => onToggleSave(job.id)}
+                aria-label={isSaved ? 'Убрать из избранного' : 'Сохранить в избранное'}
+                title={isSaved ? 'Убрать из избранного' : 'В избранное'}
+                className={`p-2 rounded-lg border transition-colors ${
+                  isSaved
+                    ? 'border-brand bg-brand-soft dark:bg-brand/15 text-brand-text dark:text-brand'
+                    : 'border-neutral-200 dark:border-dark-border text-neutral-500 dark:text-neutral-400 hover:border-brand hover:text-brand-text dark:hover:text-brand'
+                }`}
+              >
+                <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} aria-hidden="true" />
+              </button>
+            )}
+            <Link
+              to={`/jobs/${job.id}`}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-neutral-900 dark:bg-brand text-white dark:text-brand-ink hover:bg-brand hover:text-brand-ink dark:hover:bg-brand-hover transition-colors whitespace-nowrap shrink-0"
+            >
+              <span>Подробнее</span>
+              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </div>
     </article>

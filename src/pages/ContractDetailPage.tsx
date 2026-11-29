@@ -72,15 +72,11 @@ export function ContractDetailPage() {
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !firebaseUser) return;
     setUploadingFile(true);
     try {
-      if (firebaseUser) {
-        const url = await uploadWorkspaceFile(`deliverables/${contract.id}`, file);
-        setDeliverableUrl(url);
-      } else {
-        setDeliverableUrl(`https://files.vibeworking.ru/preview/${encodeURIComponent(file.name)}`);
-      }
+      const url = await uploadWorkspaceFile(`deliverables/${contract.id}`, file);
+      setDeliverableUrl(url);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Не удалось загрузить файл.');
     } finally {
@@ -93,7 +89,7 @@ export function ContractDetailPage() {
     try {
       await fundContract(contract);
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Не удалось пополнить эскроу.');
+      setActionError(err instanceof Error ? err.message : 'Не удалось зарезервировать оплату.');
     }
   };
 
@@ -219,16 +215,16 @@ export function ContractDetailPage() {
           </div>
         </div>
 
-        {/* Escrow Figures */}
+        {/* Protected Account Figures */}
         <div className="mt-6 pt-6 border-t border-neutral-200 dark:border-dark-border grid grid-cols-1 sm:grid-cols-4 gap-4 items-center">
           <div>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">Сумма контракта</p>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">Сумма сделки</p>
             <p className="font-mono text-xl font-bold text-neutral-900 dark:text-white tabular-nums">
               {formatCurrency(contract.totalAmount)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">На эскроу-счёте</p>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">На защищённом счёте</p>
             <p className="font-mono text-xl font-bold text-neutral-900 dark:text-white tabular-nums">
               {formatCurrency(contract.escrowBalance)}
             </p>
@@ -247,12 +243,12 @@ export function ContractDetailPage() {
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-brand text-brand-ink text-xs font-semibold hover:bg-brand-hover"
               >
                 <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Пополнить эскроу ({formatCurrency(contract.totalAmount)})</span>
+                <span>Зарезервировать оплату ({formatCurrency(contract.totalAmount)})</span>
               </button>
             ) : (
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-text dark:text-brand">
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-                {contract.escrowFunded ? 'Эскроу пополнен' : 'Ожидает пополнения заказчиком'}
+                {contract.escrowFunded ? 'Оплата зарезервирована' : 'Ожидает резерва оплаты заказчиком'}
               </span>
             )}
           </div>
@@ -552,10 +548,10 @@ export function ContractDetailPage() {
         >
           <div className="bg-white dark:bg-dark-surface border border-neutral-200 dark:border-dark-border rounded-2xl max-w-md w-full p-6 space-y-4">
             <h2 id="dispute-title" className="font-display text-xl font-bold text-neutral-900 dark:text-white">
-              Открыть спор по контракту
+              Открыть спор по сделке
             </h2>
             <p className="text-xs text-neutral-600 dark:text-neutral-300">
-              Остаток на эскроу ({formatCurrency(contract.escrowBalance)}) будет заморожен, пока служба безопасности изучает материалы обеих сторон.
+              Остаток на защищённом счёте ({formatCurrency(contract.escrowBalance)}) будет заморожен, пока служба безопасности изучает материалы обеих сторон.
             </p>
             <form onSubmit={handleOpenDispute} className="space-y-3">
               <div>

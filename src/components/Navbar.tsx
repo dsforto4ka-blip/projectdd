@@ -8,7 +8,7 @@ import { Avatar } from './Avatar';
 
 export function Navbar() {
   const { userPrivate, publicProfile, isAdmin, logout } = useAuth();
-  const { notifications, markNotificationRead } = useMarketplaceData();
+  const { notifications, markNotificationRead, markAllNotificationsRead } = useMarketplaceData();
   const darkMode = useAppStore((s) => s.darkMode);
   const toggleDarkMode = useAppStore((s) => s.toggleDarkMode);
 
@@ -22,10 +22,10 @@ export function Navbar() {
 
   const navLinks = [
     { to: '/jobs', label: 'Заказы' },
-    { to: '/contracts', label: 'Контракты' },
+    { to: '/contracts', label: 'Сделки' },
     { to: '/messages', label: 'Сообщения' },
     { to: '/profile', label: 'Профиль' },
-    ...(isAdmin ? [{ to: '/admin', label: 'Админка' }] : []),
+    ...(isAdmin ? [{ to: '/admin', label: 'Модерация' }] : []),
   ];
 
   const isActive = (path: string) =>
@@ -91,19 +91,30 @@ export function Navbar() {
 
                 {notifOpen && (
                   <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-dark-surface border border-neutral-200 dark:border-dark-border rounded-xl shadow-lg p-3 z-50">
-                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-neutral-100 dark:border-dark-border">
+                    <div className="flex items-center justify-between pb-2 mb-2 border-b border-neutral-100 dark:border-dark-border gap-2">
                       <span className="text-xs font-semibold text-neutral-900 dark:text-neutral-100">
                         Уведомления
                       </span>
-                      <span className="text-xs text-neutral-500 dark:text-neutral-400 font-mono tabular-nums">
-                        {unreadCount} новых
-                      </span>
+                      <div className="flex items-center gap-2">
+                        {unreadCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => markAllNotificationsRead()}
+                            className="text-[11px] font-medium text-brand-text dark:text-brand hover:underline"
+                          >
+                            Прочитать все
+                          </button>
+                        )}
+                        <span className="text-xs text-neutral-500 dark:text-neutral-400 font-mono tabular-nums">
+                          {unreadCount}
+                        </span>
+                      </div>
                     </div>
                     {notifications.length === 0 ? (
                       <p className="text-xs text-neutral-500 dark:text-neutral-400 py-4 text-center">Пока нет уведомлений.</p>
                     ) : (
                       <ul className="divide-y divide-neutral-100 dark:divide-dark-border max-h-64 overflow-y-auto">
-                        {notifications.slice(0, 6).map((n) => (
+                        {notifications.slice(0, 10).map((n) => (
                           <li key={n.id}>
                             <button
                               type="button"

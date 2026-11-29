@@ -91,7 +91,7 @@ export function PostJobPage() {
           Разместить безопасный заказ
         </h1>
         <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-          Понятное ТЗ, реальные сроки и бюджет в рублях помогут быстро найти сильного молодого исполнителя.
+          Понятное ТЗ, реальные сроки и бюджет в рублях помогут быстро найти сильного молодого исполнителя. Подписчики выбранной категории сразу получат уведомление на сайте и на почту.
         </p>
 
         {errorMsg && (
@@ -167,7 +167,7 @@ export function PostJobPage() {
                 onChange={(e) => setBudgetType(e.target.value as 'fixed' | 'hourly')}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-300 dark:border-dark-border bg-white dark:bg-dark-input text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand"
               >
-                <option value="fixed">Фиксированная цена</option>
+                <option value="fixed">Оплата за весь проект</option>
                 <option value="hourly">Почасовая ставка</option>
               </select>
             </div>

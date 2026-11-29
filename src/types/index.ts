@@ -1,6 +1,10 @@
 export type UserRole = 'freelancer' | 'client';
-export type AgeGroup = 'under_13' | '13_17' | '18_plus' | 'unverified';
-export type AgeGroupLabel = '13–17 Teen Creator' | '18+ Verified Member' | 'Unverified';
+export type AgeGroup = 'under_14' | '14_17' | 'under_13' | '13_17' | '18_plus' | 'unverified';
+export type AgeGroupLabel =
+  | '14–18 Teen Creator'
+  | '13–17 Teen Creator'
+  | '18+ Verified Member'
+  | 'Unverified';
 export type ParentalConsentStatus = 'not_required' | 'pending' | 'approved' | 'revoked';
 export type AccountStatus =
   | 'onboarding'
@@ -40,7 +44,8 @@ export const CATEGORY_LABELS: Record<JobCategory, string> = {
 };
 
 export const AGE_GROUP_LABELS: Record<AgeGroupLabel, string> = {
-  '13–17 Teen Creator': 'Исполнитель 13–17 лет',
+  '14–18 Teen Creator': 'Исполнитель 14–18 лет',
+  '13–17 Teen Creator': 'Исполнитель 14–18 лет',
   '18+ Verified Member': 'Участник 18+ (подтверждён)',
   Unverified: 'Не подтверждён',
 };
@@ -98,6 +103,16 @@ export interface UserPrivate {
   emailVerified: boolean;
   idVerified: boolean;
   isBanned: boolean;
+  savedJobIds?: string[];
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export interface CategorySubscription {
+  id: string;
+  userId: string;
+  category: JobCategory;
+  emailEnabled: boolean;
   createdAt: unknown;
   updatedAt: unknown;
 }

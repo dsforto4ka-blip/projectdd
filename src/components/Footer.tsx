@@ -14,9 +14,9 @@ export function Footer() {
             VibeWorking
           </span>
           <span aria-hidden="true">·</span>
-          <span>Российская фриланс-биржа для подростков (13–17 лет)</span>
+          <span>Российская биржа фриланса для молодёжи (14–18 лет)</span>
           <span aria-hidden="true">·</span>
-          <span>Эскроу в ₽ и согласие родителей (ст. 26 ГК РФ)</span>
+          <span>Защищённый счёт в ₽ и согласие родителей (ст. 26 ГК РФ)</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-5 text-xs text-neutral-600 dark:text-neutral-400">

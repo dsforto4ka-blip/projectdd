@@ -15,31 +15,32 @@ export function OnboardingPage() {
   const [role, setRole] = useState<UserRole>(userPrivate?.role || 'freelancer');
   const [dob, setDob] = useState(userPrivate?.dob || '');
   const [parentEmail, setParentEmail] = useState(userPrivate?.parentEmail || '');
+  const [parentEmailWasSent, setParentEmailWasSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   if (!userPrivate) return null;
 
-  let previewAgeGroup: 'under_13' | '13_17' | '18_plus' | null = null;
+  let previewAgeGroup: 'under_14' | '14_17' | '18_plus' | null = null;
   if (dob) {
     try {
-      previewAgeGroup = evaluateAgeFromDob(dob).ageGroup as 'under_13' | '13_17' | '18_plus';
+      previewAgeGroup = evaluateAgeFromDob(dob).ageGroup as 'under_14' | '14_17' | '18_plus';
     } catch {
       previewAgeGroup = null;
     }
   }
 
-  // Under-13 blocked view
+  // Under-14 blocked view
   if (userPrivate.accountStatus === 'blocked_coppa') {
     return (
       <div className="max-w-lg mx-auto px-4 py-14">
         <div className="bg-white dark:bg-dark-surface border border-rose-200 dark:border-rose-900 rounded-2xl p-8">
           <ShieldAlert className="w-8 h-8 text-rose-600 dark:text-rose-400" aria-hidden="true" />
           <h1 className="mt-4 font-display text-2xl font-bold text-neutral-900 dark:text-white">
-            Регистрация недоступна (младше 13 лет)
+            Регистрация недоступна (младше 14 лет)
           </h1>
           <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-            В соответствии с правилами защиты несовершеннолетних платформа VibeWorking предназначена для участников от 13 лет и старше. Этот аккаунт не может быть активирован.
+            В соответствии с правилами платформы и законодательством РФ VibeWorking предназначен для участников от 14 лет и старше. Этот аккаунт не может быть активирован.
           </p>
           <Link
             to="/"
@@ -63,7 +64,10 @@ export function OnboardingPage() {
             Попросите родителя или опекуна подтвердить аккаунт
           </h1>
           <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300 leading-relaxed">
-            Мы подготовили запрос на согласие родителя для <strong className="text-neutral-900 dark:text-white">{userPrivate.parentEmail}</strong>. Пока согласие не получено, можно просматривать ленту заказов, а отклики, сообщения и сделки в рублях временно закрыты.
+            {parentEmailWasSent
+              ? `Мы отправили письмо с запросом согласия на почту `
+              : `Мы подготовили запрос на согласие родителя для `}
+            <strong className="text-neutral-900 dark:text-white">{userPrivate.parentEmail}</strong>. Пока согласие не получено, можно просматривать ленту заказов, а отклики, сообщения и безопасные сделки в рублях временно закрыты.
           </p>
 
           <div className="mt-6 rounded-xl border border-neutral-200 dark:border-dark-border bg-neutral-50 dark:bg-dark-input p-4 space-y-2">
@@ -80,7 +84,7 @@ export function OnboardingPage() {
               to={consentUrl}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-brand text-brand-ink text-sm font-semibold hover:bg-brand-hover transition-colors"
             >
-              <span>Открыть портал согласия родителя</span>
+              <span>Открыть страницу согласия родителя</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Link>
             <Link
@@ -105,7 +109,7 @@ export function OnboardingPage() {
             Ваш аккаунт активен
           </h1>
           <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
-            Открыт полный доступ: просмотр заказов, отклики, безопасные чаты и контракты с эскроу в рублях.
+            Открыт полный доступ: просмотр заказов, подписки на категории, отклики, безопасные чаты и договоры с защищённым счётом в рублях.
           </p>
           <Link
             to="/jobs"
@@ -128,15 +132,21 @@ export function OnboardingPage() {
         displayName,
         role,
         dob,
-        parentEmail: previewAgeGroup === '13_17' ? parentEmail : undefined,
+        parentEmail: previewAgeGroup === '14_17' ? parentEmail : undefined,
       });
       if (res.status === 'active') {
         pushToast('success', 'Добро пожаловать в VibeWorking! Аккаунт активирован.');
         navigate('/jobs');
       } else if (res.status === 'pending_parental_consent') {
-        pushToast('info', 'Запрос на согласие родителя создан.');
+        setParentEmailWasSent(Boolean(res.parentEmailSent));
+        pushToast(
+          'info',
+          res.parentEmailSent
+            ? 'Запрос на согласие отправлен родителю на почту.'
+            : 'Запрос на согласие родителя создан. Передайте родителю ссылку со страницы.'
+        );
       } else if (res.status === 'blocked_coppa') {
-        pushToast('error', 'Регистрация доступна с 13 лет.');
+        pushToast('error', 'Регистрация доступна с 14 лет.');
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Не удалось сохранить данные профиля.');
@@ -152,7 +162,7 @@ export function OnboardingPage() {
           Настройка профиля VibeWorking
         </h1>
         <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-          Точная дата рождения скрыта от других участников и нужна только для проверки возрастных правил.
+          Точная дата рождения скрыта от других участников и нужна только для проверки возрастных правил (14–18 лет).
         </p>
 
         {errorMsg && (
@@ -210,7 +220,7 @@ export function OnboardingPage() {
               >
                 <p className="text-sm font-semibold text-neutral-900 dark:text-white">Я заказчик</p>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                  Размещать задачи, выбирать отклики и оплачивать этапы через эскроу
+                  Размещать задачи, выбирать отклики и оплачивать этапы через защищённый счёт
                 </p>
               </button>
             </div>
@@ -230,20 +240,20 @@ export function OnboardingPage() {
             />
           </div>
 
-          {previewAgeGroup === 'under_13' && (
+          {previewAgeGroup === 'under_14' && (
             <div className="rounded-xl border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 p-4 text-xs text-rose-800 dark:text-rose-200">
-              Пользователи младше 13 лет не могут зарегистрироваться на VibeWorking по требованиям безопасности несовершеннолетних.
+              Пользователи младше 14 лет не могут зарегистрироваться на VibeWorking по требованиям безопасности несовершеннолетних.
             </div>
           )}
 
-          {previewAgeGroup === '13_17' && (
+          {previewAgeGroup === '14_17' && (
             <div className="rounded-xl border border-brand-border dark:border-brand/30 bg-brand-soft dark:bg-brand/10 p-4 space-y-3">
               <p className="text-xs font-semibold text-brand-ink dark:text-brand">
-                Аккаунт подростка (13–17 лет): требуется email родителя или опекуна
+                Участник 14–17 лет: требуется почта родителя или опекуна (ст. 26 ГК РФ)
               </p>
               <div>
                 <label htmlFor="parent-email" className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1">
-                  Email родителя или законного представителя
+                  Электронная почта родителя или законного представителя
                 </label>
                 <input
                   id="parent-email"

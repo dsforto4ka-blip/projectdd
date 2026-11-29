@@ -56,7 +56,7 @@ service cloud.firestore {
     }
 
     function isActiveAccount() {
-      return isVerifiedEmail() &&
+      return isSignedIn() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'active' &&
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isBanned == false;
@@ -81,7 +81,7 @@ service cloud.firestore {
         'uid', 'email', 'displayName', 'role', 'dob', 'ageGroup',
         'parentEmail', 'parentalConsentStatus', 'parentConsentId',
         'accountStatus', 'walletBalance', 'escrowHeld', 'earnedBalance',
-        'emailVerified', 'idVerified', 'isBanned',
+        'emailVerified', 'idVerified', 'isBanned', 'savedJobIds',
         'createdAt', 'updatedAt'
       ]) &&
       isValidId(data.uid) &&
@@ -89,7 +89,7 @@ service cloud.firestore {
       isNonEmptyString(data.displayName, 80) &&
       data.role in ['freelancer', 'client'] &&
       (!('dob' in data) || isOptionalString(data.dob, 20)) &&
-      data.ageGroup in ['under_13', '13_17', '18_plus', 'unverified'] &&
+      data.ageGroup in ['under_14', '14_17', 'under_13', '13_17', '18_plus', 'unverified'] &&
       (!('parentEmail' in data) || isOptionalString(data.parentEmail, 200)) &&
       data.parentalConsentStatus in ['not_required', 'pending', 'approved', 'revoked'] &&
       (!('parentConsentId' in data) || isOptionalString(data.parentConsentId, 128)) &&
@@ -100,6 +100,7 @@ service cloud.firestore {
       data.emailVerified is bool &&
       data.idVerified is bool &&
       data.isBanned is bool &&
+      (!('savedJobIds' in data) || (data.savedJobIds is list && data.savedJobIds.size() <= 50 && (data.savedJobIds.size() == 0 || data.savedJobIds[0] is string))) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -121,7 +122,7 @@ service cloud.firestore {
       isNonEmptyString(data.displayName, 80) &&
       (!('photoURL' in data) || isOptionalString(data.photoURL, 500)) &&
       data.role in ['freelancer', 'client'] &&
-      data.ageGroupLabel in ['13–17 Teen Creator', '18+ Verified Member', 'Unverified'] &&
+      data.ageGroupLabel in ['14–18 Teen Creator', '13–17 Teen Creator', '18+ Verified Member', 'Unverified'] &&
       isOptionalString(data.bio, 500) &&
       data.skills is list && data.skills.size() <= 15 &&
       (data.skills.size() == 0 || data.skills[0] is string) &&
@@ -338,6 +339,17 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidCategorySubscription(data) {
+      return data.keys().hasAll(['id', 'userId', 'category', 'emailEnabled', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'category', 'emailEnabled', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.userId) &&
+        data.category in ['Graphic Design', 'Video Editing', 'Social Media', 'Tutoring', 'Writing', 'Web Basics', 'Audio & Music'] &&
+        data.emailEnabled is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // ---------------------------------------------------------
     // 3. Collection Rules
     // ---------------------------------------------------------
@@ -354,7 +366,7 @@ service cloud.firestore {
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
 
-      allow create: if isVerifiedEmail() &&
+      allow create: if isSignedIn() &&
         isValidId(userId) &&
         isOwner(userId) &&
         isValidUserPrivate(incoming()) &&
@@ -367,9 +379,9 @@ service cloud.firestore {
         incoming().earnedBalance == 0 &&
         incoming().walletBalance <= 50000 &&
         incoming().parentalConsentStatus in ['not_required', 'pending'] &&
-        (incoming().ageGroup != '13_17' || incoming().accountStatus != 'active');
+        (!(incoming().ageGroup in ['14_17', '13_17']) || incoming().accountStatus != 'active');
 
-      allow update: if isVerifiedEmail() &&
+      allow update: if isSignedIn() &&
         isValidId(userId) &&
         isValidUserPrivate(incoming()) &&
         incoming().uid == existing().uid &&
@@ -378,7 +390,7 @@ service cloud.firestore {
           isAdmin() ||
           // Parent email match approving/revoking consent
           (
-            existing().ageGroup == '13_17' &&
+            existing().ageGroup in ['14_17', '13_17'] &&
             existing().parentEmail == request.auth.token.email &&
             incoming().diff(existing()).affectedKeys().hasOnly(['parentalConsentStatus', 'accountStatus', 'idVerified', 'updatedAt']) &&
             incoming().parentalConsentStatus in ['approved', 'revoked']
@@ -391,9 +403,9 @@ service cloud.firestore {
             incoming().isBanned == existing().isBanned &&
             incoming().idVerified == existing().idVerified &&
             (
-              // Action: Switch role or displayName
+              // Action: Switch role, displayName, or savedJobIds
               (
-                incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt'])
+                incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'savedJobIds', 'updatedAt'])
               ) ||
               // Action: Complete age onboarding (only from onboarding/unverified)
               (
@@ -402,8 +414,8 @@ service cloud.firestore {
                   'role', 'displayName', 'dob', 'ageGroup', 'parentEmail',
                   'parentalConsentStatus', 'parentConsentId', 'accountStatus', 'updatedAt'
                 ]) &&
-                (incoming().ageGroup != '13_17' || (incoming().accountStatus == 'pending_parental_consent' && incoming().parentalConsentStatus == 'pending')) &&
-                (incoming().ageGroup != 'under_13' || incoming().accountStatus == 'blocked_coppa')
+                (!(incoming().ageGroup in ['14_17', '13_17']) || (incoming().accountStatus == 'pending_parental_consent' && incoming().parentalConsentStatus == 'pending')) &&
+                (!(incoming().ageGroup in ['under_14', 'under_13']) || incoming().accountStatus == 'blocked_coppa')
               ) ||
               // Action: Update wallet/escrow balances during active contract flow
               (
@@ -426,7 +438,7 @@ service cloud.firestore {
         resource.data.uid == request.auth.uid
       );
 
-      allow create: if isVerifiedEmail() &&
+      allow create: if isSignedIn() &&
         isValidId(userId) &&
         isValidPublicProfile(incoming()) &&
         incoming().uid == userId &&
@@ -441,7 +453,7 @@ service cloud.firestore {
           )
         );
 
-      allow update: if isVerifiedEmail() &&
+      allow update: if isSignedIn() &&
         isValidId(userId) &&
         isValidPublicProfile(incoming()) &&
         incoming().uid == existing().uid &&
@@ -472,7 +484,7 @@ service cloud.firestore {
         resource.data.parentEmail == request.auth.token.email
       );
 
-      allow create: if isVerifiedEmail() &&
+      allow create: if isSignedIn() &&
         isValidId(consentId) &&
         isValidParentConsent(incoming()) &&
         incoming().id == consentId &&
@@ -481,7 +493,7 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedEmail() &&
+      allow update: if isSignedIn() &&
         isValidId(consentId) &&
         isValidParentConsent(incoming()) &&
         incoming().id == existing().id &&
@@ -507,7 +519,7 @@ service cloud.firestore {
         isAdmin() ||
         (isSignedIn() && resource.data.clientId == request.auth.uid);
 
-      allow create: if isVerifiedEmail() &&
+      allow create: if isSignedIn() &&
         isValidId(jobId) &&
         isValidJob(incoming()) &&
         incoming().id == jobId &&
@@ -524,7 +536,7 @@ service cloud.firestore {
           )
         );
 
-      allow update: if isVerifiedEmail() &&
+      allow update: if isSignedIn() &&
         isValidId(jobId) &&
         isValidJob(incoming()) &&
         incoming().id == existing().id &&
@@ -625,7 +637,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         exists(/databases/$(database)/documents/jobs/$(incoming().jobId));
 
-      allow update: if isVerifiedEmail() &&
+      allow update: if isSignedIn() &&
         isValidId(contractId) &&
         isValidContract(incoming()) &&
         incoming().id == existing().id &&
@@ -777,7 +789,7 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         exists(/databases/$(database)/documents/contracts/$(incoming().contractId));
 
-      allow update: if isVerifiedEmail() &&
+      allow update: if isSignedIn() &&
         isValidId(reviewId) &&
         isValidReview(incoming()) &&
         incoming().id == existing().id &&
@@ -824,6 +836,38 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['read']);
 
       allow delete: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+    }
+
+    // Category Subscriptions (Non-PII)
+    match /categorySubscriptions/{subscriptionId} {
+      allow get: if isValidId(subscriptionId) && isSignedIn() && (
+        isAdmin() || existing().userId == request.auth.uid || isActiveAccount()
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || resource.data.userId == request.auth.uid || isActiveAccount()
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(subscriptionId) &&
+        isValidCategorySubscription(incoming()) &&
+        incoming().id == subscriptionId &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(subscriptionId) &&
+        isValidCategorySubscription(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().userId == existing().userId &&
+        existing().userId == request.auth.uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['emailEnabled', 'updatedAt']);
+
+      allow delete: if isValidId(subscriptionId) && isSignedIn() && (
+        isAdmin() || existing().userId == request.auth.uid
+      );
     }
   }
 }

@@ -14,9 +14,11 @@ const RESOLUTION_LABELS: Record<'none' | 'release_freelancer' | 'refund_client' 
 };
 
 const AGE_GROUP_TEXT: Record<string, string> = {
-  '13_17': '13–17 лет',
+  '14_17': '14–17 лет',
+  '13_17': '14–17 лет',
   '18_plus': '18+',
-  under_13: 'до 13 лет',
+  under_14: 'до 14 лет',
+  under_13: 'до 14 лет',
   unverified: 'не подтверждён',
 };
 
@@ -72,7 +74,7 @@ export function AdminPage() {
               { id: 'disputes', label: `Споры (${disputes.filter((d) => d.status !== 'resolved').length})` },
               { id: 'users', label: 'Пользователи' },
               { id: 'jobs', label: 'Заказы' },
-              { id: 'contracts', label: 'Эскроу' },
+              { id: 'contracts', label: 'Защищённый счёт' },
               { id: 'reviews', label: 'Отзывы' },
               { id: 'analytics', label: 'Аналитика' },
             ] as const
@@ -210,7 +212,7 @@ export function AdminPage() {
             type="search"
             value={userSearch}
             onChange={(e) => setUserSearch(e.target.value)}
-            placeholder="Поиск по имени или email..."
+            placeholder="Поиск по имени или почте..."
             className="w-full max-w-md px-3.5 py-2 rounded-lg border border-neutral-300 dark:border-dark-border bg-white dark:bg-dark-surface text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand"
           />
 
@@ -326,7 +328,7 @@ export function AdminPage() {
               <tr>
                 <th className="py-3 px-4 font-semibold">Проект</th>
                 <th className="py-3 px-4 font-semibold">Стороны</th>
-                <th className="py-3 px-4 font-semibold">На эскроу</th>
+                <th className="py-3 px-4 font-semibold">На защищённом счёте</th>
                 <th className="py-3 px-4 font-semibold">Выплачено</th>
                 <th className="py-3 px-4 font-semibold">Статус</th>
               </tr>

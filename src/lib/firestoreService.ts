@@ -1,10 +1,10 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
   increment,
-  limit,
   onSnapshot,
   orderBy,
   query,
@@ -18,11 +18,13 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { auth, db, storage } from './firebase';
 import type {
   Bid,
+  CategorySubscription,
   ChatMessage,
   ChatRoom,
   Contract,
   Dispute,
   Job,
+  JobCategory,
   NotificationItem,
   ParentConsentRecord,
   PublicProfile,
@@ -293,12 +295,12 @@ export async function updateJobDoc(jobId: string, patch: Partial<Job>): Promise<
   }
 }
 
-export async function hasAnyJobsInFirestore(): Promise<boolean> {
+export async function deleteJobDoc(jobId: string): Promise<void> {
+  const path = `jobs/${jobId}`;
   try {
-    const snap = await getDocs(query(collection(db, 'jobs'), limit(1)));
-    return !snap.empty;
-  } catch {
-    return true;
+    await deleteDoc(doc(db, 'jobs', jobId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -308,36 +310,6 @@ export async function doesJobExistInFirestore(jobId: string): Promise<boolean> {
     return snap.exists();
   } catch {
     return false;
-  }
-}
-
-export async function seedStarterFirestoreData(
-  jobs: Job[],
-  profiles: PublicProfile[]
-): Promise<void> {
-  for (const job of jobs) {
-    try {
-      await setDoc(doc(db, 'jobs', job.id), {
-        ...job,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `jobs/${job.id}`);
-    }
-  }
-  for (const profile of profiles) {
-    try {
-      const existing = await getDoc(doc(db, 'profiles', profile.uid));
-      if (!existing.exists()) {
-        await setDoc(doc(db, 'profiles', profile.uid), {
-          ...profile,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `profiles/${profile.uid}`);
-    }
   }
 }
 
@@ -570,6 +542,81 @@ export function subscribeUserNotifications(
     q,
     (snap) => {
       onData(snap.docs.map((d) => d.data() as NotificationItem));
+    },
+    (error) => handleFirestoreError(error, OperationType.LIST, path)
+  );
+}
+
+// ---------------- Category Subscriptions ----------------
+
+export function buildSubscriptionId(uid: string, category: JobCategory): string {
+  const slug = category.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  return `${uid}_${slug}`;
+}
+
+export async function createCategorySubscriptionDoc(sub: CategorySubscription): Promise<void> {
+  const path = `categorySubscriptions/${sub.id}`;
+  try {
+    await setDoc(doc(db, 'categorySubscriptions', sub.id), {
+      ...sub,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCategorySubscriptionEmailDoc(
+  subId: string,
+  emailEnabled: boolean
+): Promise<void> {
+  const path = `categorySubscriptions/${subId}`;
+  try {
+    await updateDoc(doc(db, 'categorySubscriptions', subId), {
+      emailEnabled,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCategorySubscriptionDoc(subId: string): Promise<void> {
+  const path = `categorySubscriptions/${subId}`;
+  try {
+    await deleteDoc(doc(db, 'categorySubscriptions', subId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function getSubscribersForCategory(
+  category: JobCategory
+): Promise<CategorySubscription[]> {
+  try {
+    const q = query(
+      collection(db, 'categorySubscriptions'),
+      where('category', '==', category)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as CategorySubscription);
+  } catch (error) {
+    console.error('Could not query category subscribers:', error);
+    return [];
+  }
+}
+
+export function subscribeUserCategorySubscriptions(
+  uid: string,
+  onData: (items: CategorySubscription[]) => void
+): Unsubscribe {
+  const path = 'categorySubscriptions';
+  const q = query(collection(db, 'categorySubscriptions'), where('userId', '==', uid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => d.data() as CategorySubscription));
     },
     (error) => handleFirestoreError(error, OperationType.LIST, path)
   );

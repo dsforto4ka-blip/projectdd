@@ -50,8 +50,20 @@ export function ParentConsentPage() {
           Согласие родителей на работу на бирже
         </h1>
         <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-          Проверьте заявку подростка в VibeWorking (с учётом ст. 26 ГК РФ). Вы можете подтвердить доступ или отозвать согласие в любое время.
+          Проверьте заявку подростка (14–17 лет) в VibeWorking с учётом ст. 26 ГК РФ. Вы можете подтвердить доступ или отозвать согласие в любое время.
         </p>
+
+        {!firebaseUser && (
+          <div className="mt-4 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-4 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3">
+            <span>Чтобы подтвердить или отозвать согласие, войдите в аккаунт с почтой родителя, указанной в заявке.</span>
+            <Link
+              to="/auth"
+              className="font-semibold underline text-amber-900 dark:text-amber-100 whitespace-nowrap"
+            >
+              Войти в аккаунт
+            </Link>
+          </div>
+        )}
 
         {errorMsg && (
           <div className="mt-4 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-xs text-rose-800 dark:text-rose-200">
@@ -71,14 +83,14 @@ export function ParentConsentPage() {
                   Аккаунт подростка: {activeConsent.teenName}
                 </p>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-                  Email родителя / опекуна: {activeConsent.parentEmail}
+                  Почта родителя / опекуна: {activeConsent.parentEmail}
                 </p>
               </div>
               <StatusText status={activeConsent.status} />
             </div>
 
             <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
-              После одобрения аккаунт получает отметку проверки и {activeConsent.teenName} сможет отправлять отклики (не более 10 активных одновременно), работать по контрактам с защищённым эскроу в ₽ и общаться в фильтруемых чатах. При отзыве согласия доступ приостанавливается мгновенно.
+              После одобрения аккаунт получает отметку проверки и {activeConsent.teenName} сможет отправлять отклики (не более 10 активных одновременно), работать по безопасным сделкам с защищённым счётом в ₽ и общаться в фильтруемых чатах. При отзыве согласия доступ приостанавливается мгновенно.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-2">

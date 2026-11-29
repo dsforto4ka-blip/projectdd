@@ -4,7 +4,6 @@ import { Send, Shield, Paperclip, MessageSquare } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useMarketplaceData } from '../hooks/useMarketplaceData';
 import { subscribeChatMessages, uploadWorkspaceFile, formatTimestamp } from '../lib/firestoreService';
-import { useAppStore } from '../lib/store';
 import type { ChatMessage } from '../types';
 
 export function MessagesPage() {
@@ -13,7 +12,6 @@ export function MessagesPage() {
 
   const { userPrivate, firebaseUser } = useAuth();
   const { chats, sendMessage } = useMarketplaceData();
-  const demoMessages = useAppStore((s) => s.demoMessages);
 
   const myChats = useMemo(
     () =>
@@ -46,25 +44,14 @@ export function MessagesPage() {
 
   if (!userPrivate) return null;
 
-  const messages = activeChat
-    ? firebaseUser
-      ? liveMessages
-      : demoMessages[activeChat.id] || []
-    : [];
+  const messages = activeChat ? liveMessages : [];
 
   const handleAttach = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !activeChat) return;
+    if (!file || !activeChat || !firebaseUser) return;
     try {
-      if (firebaseUser) {
-        const url = await uploadWorkspaceFile(`chats/${activeChat.id}`, file);
-        setAttachment({ name: file.name, url });
-      } else {
-        setAttachment({
-          name: file.name,
-          url: `https://files.vibeworking.ru/chat/${encodeURIComponent(file.name)}`,
-        });
-      }
+      const url = await uploadWorkspaceFile(`chats/${activeChat.id}`, file);
+      setAttachment({ name: file.name, url });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Не удалось прикрепить файл.');
     }

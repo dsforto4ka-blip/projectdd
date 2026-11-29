@@ -1,23 +1,28 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import {
+  buildSubscriptionId,
   createBidDoc,
+  createCategorySubscriptionDoc,
   createContractDoc,
   createDisputeDoc,
   createJobDoc,
   createNotificationDoc,
   createReviewDoc,
+  deleteCategorySubscriptionDoc,
+  deleteJobDoc,
   doesJobExistInFirestore,
   generateId,
+  getSubscribersForCategory,
   handleFirestoreError,
-  hasAnyJobsInFirestore,
   markNotificationReadDoc,
   OperationType,
-  seedStarterFirestoreData,
   sendChatMessageDoc,
   subscribeApprovedJobs,
+  subscribeUserCategorySubscriptions,
   updateBidDoc,
+  updateCategorySubscriptionEmailDoc,
   updateContractDoc,
   updateDisputeDoc,
   updateJobDoc,
@@ -41,46 +46,47 @@ import {
   sanitizePreHireMessage,
   submitMilestoneDeliverable,
 } from '../lib/rules';
-import { SEED_JOBS, SEED_PUBLIC_PROFILES } from '../lib/seedData';
 import { useAppStore } from '../lib/store';
 import { useAuth } from './useAuth';
-import type {
-  Bid,
-  ChatMessage,
-  ChatRoom,
-  Contract,
-  Dispute,
-  Job,
-  Milestone,
-  NotificationItem,
-  ParentConsentRecord,
-  PublicProfile,
-  Review,
-  UserPrivate,
+import {
+  CATEGORY_LABELS,
+  type Bid,
+  type CategorySubscription,
+  type ChatMessage,
+  type ChatRoom,
+  type Contract,
+  type Dispute,
+  type Job,
+  type JobCategory,
+  type Milestone,
+  type NotificationItem,
+  type ParentConsentRecord,
+  type PublicProfile,
+  type Review,
+  type UserPrivate,
 } from '../types';
 
 export function useMarketplaceData() {
   const { firebaseUser, isAdmin, userPrivate, publicProfile } = useAuth();
   const store = useAppStore();
 
-  const [liveJobs, setLiveJobs] = useState<Job[]>([]);
-  const [liveBids, setLiveBids] = useState<Bid[]>([]);
-  const [liveContracts, setLiveContracts] = useState<Contract[]>([]);
-  const [liveDisputes, setLiveDisputes] = useState<Dispute[]>([]);
-  const [liveChats, setLiveChats] = useState<ChatRoom[]>([]);
-  const [liveReviews, setLiveReviews] = useState<Review[]>([]);
-  const [liveNotifications, setLiveNotifications] = useState<NotificationItem[]>([]);
-  const [liveProfiles, setLiveProfiles] = useState<PublicProfile[]>([]);
-  const [liveUsers, setLiveUsers] = useState<UserPrivate[]>([]);
-  const [liveConsents, setLiveConsents] = useState<ParentConsentRecord[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [bids, setBids] = useState<Bid[]>([]);
+  const [contracts, setContracts] = useState<Contract[]>([]);
+  const [disputes, setDisputes] = useState<Dispute[]>([]);
+  const [chats, setChats] = useState<ChatRoom[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [profiles, setProfiles] = useState<PublicProfile[]>([]);
+  const [users, setUsers] = useState<UserPrivate[]>([]);
+  const [consents, setConsents] = useState<ParentConsentRecord[]>([]);
+  const [subscriptions, setSubscriptions] = useState<CategorySubscription[]>([]);
   const [loadingJobs, setLoadingJobs] = useState(true);
-  const seedAttemptedRef = useRef(false);
 
   useEffect(() => {
-    // Publicly approved jobs stream when Firestore is reachable
     const unsub = subscribeApprovedJobs(
       (items) => {
-        setLiveJobs(items);
+        setJobs(items);
         setLoadingJobs(false);
       },
       () => setLoadingJobs(false)
@@ -88,47 +94,31 @@ export function useMarketplaceData() {
     return () => unsub();
   }, []);
 
-  // Automatically seed starter Russian jobs & public profiles to Firestore when an admin connects to an empty DB
-  useEffect(() => {
-    if (!firebaseUser || !isAdmin || loadingJobs || seedAttemptedRef.current) return;
-    if (liveJobs.length > 0) return;
-
-    seedAttemptedRef.current = true;
-    hasAnyJobsInFirestore()
-      .then((hasJobs) => {
-        if (!hasJobs) {
-          return seedStarterFirestoreData(SEED_JOBS, SEED_PUBLIC_PROFILES);
-        }
-        return undefined;
-      })
-      .catch((err) => {
-        console.error('Starter seed skipped or failed:', err);
-      });
-  }, [firebaseUser, isAdmin, loadingJobs, liveJobs.length]);
-
   useEffect(() => {
     if (!firebaseUser) {
-      setLiveBids([]);
-      setLiveContracts([]);
-      setLiveDisputes([]);
-      setLiveChats([]);
-      setLiveReviews([]);
-      setLiveNotifications([]);
-      setLiveProfiles([]);
-      setLiveUsers([]);
-      setLiveConsents([]);
+      setBids([]);
+      setContracts([]);
+      setDisputes([]);
+      setChats([]);
+      setReviews([]);
+      setNotifications([]);
+      setProfiles([]);
+      setUsers([]);
+      setConsents([]);
+      setSubscriptions([]);
       return;
     }
+
     const unsubs: Array<() => void> = [];
 
-    // Profiles (active or own)
+    // Profiles (active or all for admin)
     const profilesQ = isAdmin
       ? collection(db, 'profiles')
       : query(collection(db, 'profiles'), where('accountStatus', '==', 'active'));
     unsubs.push(
       onSnapshot(
         profilesQ,
-        (s) => setLiveProfiles(s.docs.map((d) => d.data() as PublicProfile)),
+        (s) => setProfiles(s.docs.map((d) => d.data() as PublicProfile)),
         (e) => handleFirestoreError(e, OperationType.LIST, 'profiles')
       )
     );
@@ -140,7 +130,7 @@ export function useMarketplaceData() {
     unsubs.push(
       onSnapshot(
         reviewsQ,
-        (s) => setLiveReviews(s.docs.map((d) => d.data() as Review)),
+        (s) => setReviews(s.docs.map((d) => d.data() as Review)),
         (e) => handleFirestoreError(e, OperationType.LIST, 'reviews')
       )
     );
@@ -149,51 +139,54 @@ export function useMarketplaceData() {
     unsubs.push(
       onSnapshot(
         query(collection(db, 'notifications'), where('userId', '==', firebaseUser.uid)),
-        (s) => setLiveNotifications(s.docs.map((d) => d.data() as NotificationItem)),
+        (s) => setNotifications(s.docs.map((d) => d.data() as NotificationItem)),
         (e) => handleFirestoreError(e, OperationType.LIST, 'notifications')
       )
+    );
+
+    // User's category subscriptions
+    unsubs.push(
+      subscribeUserCategorySubscriptions(firebaseUser.uid, (items) => {
+        setSubscriptions(items);
+      })
     );
 
     if (isAdmin) {
       unsubs.push(
         onSnapshot(
           collection(db, 'users'),
-          (s) => setLiveUsers(s.docs.map((d) => d.data() as UserPrivate)),
+          (s) => setUsers(s.docs.map((d) => d.data() as UserPrivate)),
           (e) => handleFirestoreError(e, OperationType.LIST, 'users')
         ),
         onSnapshot(
           collection(db, 'bids'),
-          (s) => setLiveBids(s.docs.map((d) => d.data() as Bid)),
+          (s) => setBids(s.docs.map((d) => d.data() as Bid)),
           (e) => handleFirestoreError(e, OperationType.LIST, 'bids')
         ),
         onSnapshot(
           collection(db, 'contracts'),
-          (s) => setLiveContracts(s.docs.map((d) => d.data() as Contract)),
+          (s) => setContracts(s.docs.map((d) => d.data() as Contract)),
           (e) => handleFirestoreError(e, OperationType.LIST, 'contracts')
         ),
         onSnapshot(
           collection(db, 'disputes'),
-          (s) => setLiveDisputes(s.docs.map((d) => d.data() as Dispute)),
+          (s) => setDisputes(s.docs.map((d) => d.data() as Dispute)),
           (e) => handleFirestoreError(e, OperationType.LIST, 'disputes')
         ),
         onSnapshot(
           collection(db, 'parentConsents'),
-          (s) => setLiveConsents(s.docs.map((d) => d.data() as ParentConsentRecord)),
+          (s) => setConsents(s.docs.map((d) => d.data() as ParentConsentRecord)),
           (e) => handleFirestoreError(e, OperationType.LIST, 'parentConsents')
         )
       );
     } else {
-      // Scoped queries for current user (client or freelancer)
       const uid = firebaseUser.uid;
       unsubs.push(
         onSnapshot(
           query(collection(db, 'bids'), where('freelancerId', '==', uid)),
           (s) => {
             const mine = s.docs.map((d) => d.data() as Bid);
-            setLiveBids((prev) => {
-              const others = prev.filter((b) => b.freelancerId !== uid);
-              return [...others, ...mine];
-            });
+            setBids((prev) => [...prev.filter((b) => b.freelancerId !== uid), ...mine]);
           },
           (e) => handleFirestoreError(e, OperationType.LIST, 'bids')
         ),
@@ -201,10 +194,7 @@ export function useMarketplaceData() {
           query(collection(db, 'bids'), where('clientId', '==', uid)),
           (s) => {
             const mine = s.docs.map((d) => d.data() as Bid);
-            setLiveBids((prev) => {
-              const others = prev.filter((b) => b.clientId !== uid);
-              return [...others, ...mine];
-            });
+            setBids((prev) => [...prev.filter((b) => b.clientId !== uid), ...mine]);
           },
           (e) => handleFirestoreError(e, OperationType.LIST, 'bids')
         ),
@@ -212,10 +202,7 @@ export function useMarketplaceData() {
           query(collection(db, 'contracts'), where('clientId', '==', uid)),
           (s) => {
             const mine = s.docs.map((d) => d.data() as Contract);
-            setLiveContracts((prev) => {
-              const others = prev.filter((c) => c.clientId !== uid);
-              return [...others, ...mine];
-            });
+            setContracts((prev) => [...prev.filter((c) => c.clientId !== uid), ...mine]);
           },
           (e) => handleFirestoreError(e, OperationType.LIST, 'contracts')
         ),
@@ -223,10 +210,7 @@ export function useMarketplaceData() {
           query(collection(db, 'contracts'), where('freelancerId', '==', uid)),
           (s) => {
             const mine = s.docs.map((d) => d.data() as Contract);
-            setLiveContracts((prev) => {
-              const others = prev.filter((c) => c.freelancerId !== uid);
-              return [...others, ...mine];
-            });
+            setContracts((prev) => [...prev.filter((c) => c.freelancerId !== uid), ...mine]);
           },
           (e) => handleFirestoreError(e, OperationType.LIST, 'contracts')
         ),
@@ -234,10 +218,7 @@ export function useMarketplaceData() {
           query(collection(db, 'disputes'), where('clientId', '==', uid)),
           (s) => {
             const mine = s.docs.map((d) => d.data() as Dispute);
-            setLiveDisputes((prev) => {
-              const others = prev.filter((d) => d.clientId !== uid);
-              return [...others, ...mine];
-            });
+            setDisputes((prev) => [...prev.filter((d) => d.clientId !== uid), ...mine]);
           },
           (e) => handleFirestoreError(e, OperationType.LIST, 'disputes')
         ),
@@ -245,10 +226,7 @@ export function useMarketplaceData() {
           query(collection(db, 'disputes'), where('freelancerId', '==', uid)),
           (s) => {
             const mine = s.docs.map((d) => d.data() as Dispute);
-            setLiveDisputes((prev) => {
-              const others = prev.filter((d) => d.freelancerId !== uid);
-              return [...others, ...mine];
-            });
+            setDisputes((prev) => [...prev.filter((d) => d.freelancerId !== uid), ...mine]);
           },
           (e) => handleFirestoreError(e, OperationType.LIST, 'disputes')
         ),
@@ -256,10 +234,7 @@ export function useMarketplaceData() {
           query(collection(db, 'chats'), where('clientId', '==', uid)),
           (s) => {
             const mine = s.docs.map((d) => d.data() as ChatRoom);
-            setLiveChats((prev) => {
-              const others = prev.filter((c) => c.clientId !== uid);
-              return [...others, ...mine];
-            });
+            setChats((prev) => [...prev.filter((c) => c.clientId !== uid), ...mine]);
           },
           (e) => handleFirestoreError(e, OperationType.LIST, 'chats')
         ),
@@ -267,10 +242,7 @@ export function useMarketplaceData() {
           query(collection(db, 'chats'), where('freelancerId', '==', uid)),
           (s) => {
             const mine = s.docs.map((d) => d.data() as ChatRoom);
-            setLiveChats((prev) => {
-              const others = prev.filter((c) => c.freelancerId !== uid);
-              return [...others, ...mine];
-            });
+            setChats((prev) => [...prev.filter((c) => c.freelancerId !== uid), ...mine]);
           },
           (e) => handleFirestoreError(e, OperationType.LIST, 'chats')
         ),
@@ -278,10 +250,7 @@ export function useMarketplaceData() {
           query(collection(db, 'parentConsents'), where('teenUid', '==', uid)),
           (s) => {
             const mine = s.docs.map((d) => d.data() as ParentConsentRecord);
-            setLiveConsents((prev) => {
-              const others = prev.filter((c) => c.teenUid !== uid);
-              return [...others, ...mine];
-            });
+            setConsents((prev) => [...prev.filter((c) => c.teenUid !== uid), ...mine]);
           },
           (e) => handleFirestoreError(e, OperationType.LIST, 'parentConsents')
         )
@@ -294,10 +263,7 @@ export function useMarketplaceData() {
             query(collection(db, 'parentConsents'), where('parentEmail', '==', cleanEmail)),
             (s) => {
               const mine = s.docs.map((d) => d.data() as ParentConsentRecord);
-              setLiveConsents((prev) => {
-                const others = prev.filter((c) => c.parentEmail !== cleanEmail);
-                return [...others, ...mine];
-              });
+              setConsents((prev) => [...prev.filter((c) => c.parentEmail !== cleanEmail), ...mine]);
             },
             (e) => handleFirestoreError(e, OperationType.LIST, 'parentConsents')
           )
@@ -310,26 +276,107 @@ export function useMarketplaceData() {
     };
   }, [firebaseUser, isAdmin]);
 
-  // Unified views: never expose unpersisted local demoJobs/demoProfiles to Firebase-authenticated users
-  const jobs = firebaseUser ? liveJobs : store.demoJobs;
-  const bids = firebaseUser ? liveBids : store.demoBids;
-  const contracts = firebaseUser ? liveContracts : store.demoContracts;
-  const disputes = firebaseUser ? liveDisputes : store.demoDisputes;
-  const chats = firebaseUser ? liveChats : store.demoChats;
-  const reviews = firebaseUser ? liveReviews : store.demoReviews;
-  const profiles = firebaseUser ? liveProfiles : store.demoProfiles;
-  const users = firebaseUser ? liveUsers : store.demoUsers;
-  const consents = firebaseUser ? liveConsents : store.demoConsents;
-  const notifications = firebaseUser
-    ? liveNotifications
-    : store.demoNotifications.filter((n) => (userPrivate ? n.userId === userPrivate.uid : false));
+  // Sync user's category subscriptions to backend for email alerts
+  const syncSubscriptionsToServer = useCallback(
+    async (categories: JobCategory[], emailEnabled: boolean): Promise<{ emailDeliveryConfigured?: boolean }> => {
+      if (!firebaseUser) return {};
+      try {
+        const idToken = await firebaseUser.getIdToken();
+        const res = await fetch('/api/subscriptions/sync', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ categories, emailEnabled }),
+        });
+        if (!res.ok) return {};
+        return (await res.json()) as { emailDeliveryConfigured?: boolean };
+      } catch {
+        return {};
+      }
+    },
+    [firebaseUser]
+  );
 
   // ---------------- Actions ----------------
 
   const assertActive = () => {
-    if (!userPrivate) throw new Error('Сначала войдите в аккаунт.');
+    if (!firebaseUser || !userPrivate) throw new Error('Сначала войдите в аккаунт.');
     const check = canPerformMarketplaceActions(userPrivate.accountStatus, userPrivate.isBanned);
     if (!check.allowed) throw new Error(check.reason || 'Действие недоступно.');
+  };
+
+  const toggleCategorySubscription = async (category: JobCategory) => {
+    if (!firebaseUser || !userPrivate) {
+      throw new Error('Войдите в аккаунт, чтобы подписаться на категорию.');
+    }
+    const existing = subscriptions.find((s) => s.category === category);
+    const currentEmailEnabled =
+      subscriptions.length > 0 ? subscriptions.some((s) => s.emailEnabled) : true;
+    const categoryLabel = CATEGORY_LABELS[category] || category;
+
+    if (existing) {
+      await deleteCategorySubscriptionDoc(existing.id);
+      const nextCategories = subscriptions
+        .filter((s) => s.category !== category)
+        .map((s) => s.category);
+      await syncSubscriptionsToServer(nextCategories, currentEmailEnabled);
+      store.pushToast('info', `Подписка на категорию «${categoryLabel}» отменена.`);
+    } else {
+      const sub: CategorySubscription = {
+        id: buildSubscriptionId(firebaseUser.uid, category),
+        userId: firebaseUser.uid,
+        category,
+        emailEnabled: currentEmailEnabled,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      await createCategorySubscriptionDoc(sub);
+      const nextCategories = Array.from(
+        new Set([...subscriptions.map((s) => s.category), category])
+      );
+      const syncRes = await syncSubscriptionsToServer(nextCategories, currentEmailEnabled);
+      store.pushToast(
+        'success',
+        syncRes.emailDeliveryConfigured === false
+          ? `Вы подписались на «${categoryLabel}» (уведомления на сайте включены).`
+          : `Вы подписались на «${categoryLabel}» — уведомления придут на сайт и на почту.`
+      );
+    }
+  };
+
+  const setCategoryEmailAlerts = async (enabled: boolean) => {
+    if (!firebaseUser || !userPrivate) {
+      throw new Error('Войдите в аккаунт, чтобы изменить настройки уведомлений.');
+    }
+    await Promise.all(
+      subscriptions.map((sub) => updateCategorySubscriptionEmailDoc(sub.id, enabled))
+    );
+    await syncSubscriptionsToServer(
+      subscriptions.map((s) => s.category),
+      enabled
+    );
+    store.pushToast(
+      'success',
+      enabled
+        ? 'Почтовые уведомления о новых заказах включены.'
+        : 'Почтовые уведомления отключены (уведомления на сайте сохранены).'
+    );
+  };
+
+  const toggleSavedJob = async (jobId: string) => {
+    if (!firebaseUser || !userPrivate) {
+      throw new Error('Войдите в аккаунт, чтобы сохранять заказы в избранное.');
+    }
+    const current = Array.isArray(userPrivate.savedJobIds) ? userPrivate.savedJobIds : [];
+    const exists = current.includes(jobId);
+    const next = exists ? current.filter((id) => id !== jobId) : [jobId, ...current].slice(0, 100);
+    await updateUserPrivateDoc(firebaseUser.uid, { savedJobIds: next });
+    store.pushToast(
+      'info',
+      exists ? 'Заказ убран из избранного.' : 'Заказ сохранён в избранное.'
+    );
   };
 
   const postJob = async (input: {
@@ -343,7 +390,7 @@ export function useMarketplaceData() {
     deadline: string;
   }): Promise<Job> => {
     assertActive();
-    if (!userPrivate || userPrivate.role !== 'client') {
+    if (!firebaseUser || !userPrivate || userPrivate.role !== 'client') {
       throw new Error('Переключитесь в режим «Заказчик», чтобы опубликовать заказ.');
     }
 
@@ -386,13 +433,75 @@ export function useMarketplaceData() {
       updatedAt: new Date().toISOString(),
     };
 
-    if (firebaseUser) {
-      await createJobDoc(job);
-    } else {
-      store.setDemoJobs((prev) => [job, ...prev]);
+    await createJobDoc(job);
+
+    // Notify subscribers on the website (Firestore) and by email (server)
+    const categoryLabel = CATEGORY_LABELS[job.category] || job.category;
+    const subscribers = await getSubscribersForCategory(job.category);
+    const otherSubscribers = subscribers.filter((sub) => sub.userId !== userPrivate.uid);
+
+    await Promise.allSettled(
+      otherSubscribers.map((sub) =>
+        createNotificationDoc({
+          id: generateId('notif'),
+          userId: sub.userId,
+          title: `Новый заказ · ${categoryLabel}`,
+          body: `${job.title} (${job.budgetMin.toLocaleString('ru-RU')}–${formatCurrency(job.budgetMax)})`.slice(
+            0,
+            295
+          ),
+          link: `/jobs/${job.id}`,
+          read: false,
+          createdAt: new Date().toISOString(),
+        })
+      )
+    );
+
+    try {
+      const idToken = await firebaseUser.getIdToken();
+      await fetch('/api/notifications/new-job', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          jobId: job.id,
+          title: job.title,
+          category: job.category,
+          budgetMin: job.budgetMin,
+          budgetMax: job.budgetMax,
+          budgetType: job.budgetType,
+          clientName: job.clientName,
+        }),
+      });
+    } catch {
+      // Email dispatch is best-effort; site notifications are already saved.
     }
+
     store.pushToast('success', 'Заказ опубликован на бирже VibeWorking.');
     return job;
+  };
+
+  const updateJobStatus = async (job: Job, nextStatus: 'open' | 'closed') => {
+    assertActive();
+    if (!userPrivate || (userPrivate.uid !== job.clientId && !isAdmin)) {
+      throw new Error('Управлять заказом может только его автор.');
+    }
+    await updateJobDoc(job.id, { status: nextStatus });
+    store.pushToast(
+      'info',
+      nextStatus === 'closed' ? 'Заказ закрыт для новых откликов.' : 'Заказ снова открыт для откликов.'
+    );
+  };
+
+  const deleteJob = async (job: Job) => {
+    assertActive();
+    if (!userPrivate || (userPrivate.uid !== job.clientId && !isAdmin)) {
+      throw new Error('Удалить заказ может только его автор.');
+    }
+    await deleteJobDoc(job.id);
+    store.pushToast('info', 'Заказ удалён с биржи.');
   };
 
   const submitBid = async (input: {
@@ -403,7 +512,7 @@ export function useMarketplaceData() {
     portfolioLinks: string[];
   }): Promise<Bid> => {
     assertActive();
-    if (!userPrivate || userPrivate.role !== 'freelancer') {
+    if (!firebaseUser || !userPrivate || userPrivate.role !== 'freelancer') {
       throw new Error('Переключитесь в режим «Исполнитель» в профиле, чтобы откликнуться.');
     }
     if (input.job.clientId === userPrivate.uid) {
@@ -468,24 +577,12 @@ export function useMarketplaceData() {
       createdAt: new Date().toISOString(),
     };
 
-    if (firebaseUser) {
-      const jobExists = await doesJobExistInFirestore(input.job.id);
-      if (!jobExists) {
-        if (isAdmin) {
-          await createJobDoc(input.job);
-        } else {
-          throw new Error('Заказ ещё не синхронизирован с базой данных или уже удалён.');
-        }
-      }
-      await createBidDoc(bid);
-      await createNotificationDoc(notif);
-    } else {
-      store.setDemoBids((prev) => [bid, ...prev]);
-      store.setDemoJobs((prev) =>
-        prev.map((j) => (j.id === input.job.id ? { ...j, bidCount: j.bidCount + 1 } : j))
-      );
-      store.setDemoNotifications((prev) => [notif, ...prev]);
+    const jobExists = await doesJobExistInFirestore(input.job.id);
+    if (!jobExists) {
+      throw new Error('Заказ уже удалён или недоступен.');
     }
+    await createBidDoc(bid);
+    await createNotificationDoc(notif);
 
     store.pushToast(
       sanitizedLetter.wasFiltered ? 'info' : 'success',
@@ -514,17 +611,8 @@ export function useMarketplaceData() {
       updatedAt: new Date().toISOString(),
     };
 
-    if (firebaseUser) {
-      await updateBidDoc(bid.id, { status: 'interviewing' });
-      await upsertChatRoomDoc(room);
-    } else {
-      store.setDemoBids((prev) =>
-        prev.map((b) => (b.id === bid.id ? { ...b, status: 'interviewing' } : b))
-      );
-      if (!existingRoom) {
-        store.setDemoChats((prev) => [room, ...prev]);
-      }
-    }
+    await updateBidDoc(bid.id, { status: 'interviewing' });
+    await upsertChatRoomDoc(room);
     store.pushToast('success', `Чат для обсуждения с ${bid.freelancerName} открыт.`);
     return room;
   };
@@ -565,7 +653,7 @@ export function useMarketplaceData() {
       freelancerId: bid.freelancerId,
       freelancerName: existingRoom ? existingRoom.freelancerName : bid.freelancerName.slice(0, 80),
       isHired: true,
-      lastMessage: 'Контракт создан! Пополните эскроу для старта работ.',
+      lastMessage: 'Договор создан! Зарезервируйте оплату на защищённом счёте для старта работ.',
       updatedAt: new Date().toISOString(),
     };
 
@@ -579,37 +667,23 @@ export function useMarketplaceData() {
       createdAt: new Date().toISOString(),
     };
 
-    if (firebaseUser) {
-      await createContractDoc(contract);
-      await updateBidDoc(bid.id, { status: 'hired' });
-      await updateJobDoc(job.id, { status: 'in_progress' });
-      await upsertChatRoomDoc(room);
-      await createNotificationDoc(notif);
-    } else {
-      store.setDemoContracts((prev) => [contract, ...prev]);
-      store.setDemoBids((prev) =>
-        prev.map((b) =>
-          b.id === bid.id ? { ...b, status: 'hired' } : b.jobId === job.id ? { ...b, status: 'declined' } : b
-        )
-      );
-      store.setDemoJobs((prev) =>
-        prev.map((j) => (j.id === job.id ? { ...j, status: 'in_progress' } : j))
-      );
-      store.setDemoChats((prev) => {
-        const exists = prev.some((c) => c.id === roomId);
-        return exists ? prev.map((c) => (c.id === roomId ? room : c)) : [room, ...prev];
-      });
-      store.setDemoNotifications((prev) => [notif, ...prev]);
-    }
+    await createContractDoc(contract);
+    await updateBidDoc(bid.id, { status: 'hired' });
+    await updateJobDoc(job.id, { status: 'in_progress' });
+    await upsertChatRoomDoc(room);
+    await createNotificationDoc(notif);
 
-    store.pushToast('success', `Контракт с ${bid.freelancerName} создан. Пополните эскроу для начала работы.`);
+    store.pushToast(
+      'success',
+      `Договор с ${bid.freelancerName} создан. Зарезервируйте оплату на защищённом счёте для начала работы.`
+    );
     return contract;
   };
 
   const fundContract = async (contract: Contract) => {
     assertActive();
     if (!userPrivate || userPrivate.uid !== contract.clientId) {
-      throw new Error('Пополнить эскроу может только заказчик.');
+      throw new Error('Зарезервировать средства может только заказчик.');
     }
     const { nextWalletBalance, nextEscrowBalance } = fundEscrowBalance(
       userPrivate.walletBalance,
@@ -617,34 +691,15 @@ export function useMarketplaceData() {
       contract.escrowFunded
     );
 
-    if (firebaseUser) {
-      await updateUserPrivateDoc(userPrivate.uid, {
-        walletBalance: nextWalletBalance,
-        escrowHeld: Number((userPrivate.escrowHeld + nextEscrowBalance).toFixed(2)),
-      });
-      await updateContractDoc(contract.id, {
-        escrowFunded: true,
-        escrowBalance: nextEscrowBalance,
-      });
-    } else {
-      store.setDemoUsers((prev) =>
-        prev.map((u) =>
-          u.uid === userPrivate.uid
-            ? {
-                ...u,
-                walletBalance: nextWalletBalance,
-                escrowHeld: Number((u.escrowHeld + nextEscrowBalance).toFixed(2)),
-              }
-            : u
-        )
-      );
-      store.setDemoContracts((prev) =>
-        prev.map((c) =>
-          c.id === contract.id ? { ...c, escrowFunded: true, escrowBalance: nextEscrowBalance } : c
-        )
-      );
-    }
-    store.pushToast('success', `${formatCurrency(nextEscrowBalance)} надёжно зарезервированы на эскроу.`);
+    await updateUserPrivateDoc(userPrivate.uid, {
+      walletBalance: nextWalletBalance,
+      escrowHeld: Number((userPrivate.escrowHeld + nextEscrowBalance).toFixed(2)),
+    });
+    await updateContractDoc(contract.id, {
+      escrowFunded: true,
+      escrowBalance: nextEscrowBalance,
+    });
+    store.pushToast('success', `${formatCurrency(nextEscrowBalance)} надёжно зарезервированы на защищённом счёте.`);
   };
 
   const submitMilestone = async (
@@ -674,15 +729,8 @@ export function useMarketplaceData() {
       createdAt: new Date().toISOString(),
     };
 
-    if (firebaseUser) {
-      await updateContractDoc(contract.id, { milestones: nextMilestones });
-      await createNotificationDoc(notif);
-    } else {
-      store.setDemoContracts((prev) =>
-        prev.map((c) => (c.id === contract.id ? { ...c, milestones: nextMilestones } : c))
-      );
-      store.setDemoNotifications((prev) => [notif, ...prev]);
-    }
+    await updateContractDoc(contract.id, { milestones: nextMilestones });
+    await createNotificationDoc(notif);
     store.pushToast('success', 'Результат отправлен заказчику на проверку.');
   };
 
@@ -711,39 +759,15 @@ export function useMarketplaceData() {
       createdAt: new Date().toISOString(),
     };
 
-    if (firebaseUser) {
-      await updateContractDoc(contract.id, {
-        milestones: result.milestones,
-        escrowBalance: result.nextEscrowBalance,
-        releasedAmount: result.nextReleasedAmount,
-        status: nextStatus,
-      });
-      await createNotificationDoc(notif);
-    } else {
-      store.setDemoContracts((prev) =>
-        prev.map((c) =>
-          c.id === contract.id
-            ? {
-                ...c,
-                milestones: result.milestones,
-                escrowBalance: result.nextEscrowBalance,
-                releasedAmount: result.nextReleasedAmount,
-                status: nextStatus,
-              }
-            : c
-        )
-      );
-      store.setDemoUsers((prev) =>
-        prev.map((u) =>
-          u.uid === contract.freelancerId
-            ? { ...u, earnedBalance: Number((u.earnedBalance + (result.nextReleasedAmount - contract.releasedAmount)).toFixed(2)) }
-            : u
-        )
-      );
-      store.setDemoNotifications((prev) => [notif, ...prev]);
-    }
+    await updateContractDoc(contract.id, {
+      milestones: result.milestones,
+      escrowBalance: result.nextEscrowBalance,
+      releasedAmount: result.nextReleasedAmount,
+      status: nextStatus,
+    });
+    await createNotificationDoc(notif);
 
-    store.pushToast('success', 'Этап принят! Средства с эскроу переведены исполнителю.');
+    store.pushToast('success', 'Этап принят! Средства с защищённого счёта переведены исполнителю.');
   };
 
   const requestRevision = async (contract: Contract, milestoneId: string, feedback: string) => {
@@ -752,13 +776,7 @@ export function useMarketplaceData() {
       throw new Error('Запросить доработку может только заказчик.');
     }
     const nextMilestones = requestMilestoneRevision(contract.milestones, milestoneId, feedback);
-    if (firebaseUser) {
-      await updateContractDoc(contract.id, { milestones: nextMilestones });
-    } else {
-      store.setDemoContracts((prev) =>
-        prev.map((c) => (c.id === contract.id ? { ...c, milestones: nextMilestones } : c))
-      );
-    }
+    await updateContractDoc(contract.id, { milestones: nextMilestones });
     store.pushToast('info', 'Комментарий на доработку отправлен исполнителю.');
   };
 
@@ -774,28 +792,12 @@ export function useMarketplaceData() {
       return;
     }
     const nextStatus = res.contractCompleted ? 'completed' : contract.status;
-    if (firebaseUser) {
-      await updateContractDoc(contract.id, {
-        milestones: res.milestones,
-        escrowBalance: res.nextEscrowBalance,
-        releasedAmount: res.nextReleasedAmount,
-        status: nextStatus,
-      });
-    } else {
-      store.setDemoContracts((prev) =>
-        prev.map((c) =>
-          c.id === contract.id
-            ? {
-                ...c,
-                milestones: res.milestones,
-                escrowBalance: res.nextEscrowBalance,
-                releasedAmount: res.nextReleasedAmount,
-                status: nextStatus,
-              }
-            : c
-        )
-      );
-    }
+    await updateContractDoc(contract.id, {
+      milestones: res.milestones,
+      escrowBalance: res.nextEscrowBalance,
+      releasedAmount: res.nextReleasedAmount,
+      status: nextStatus,
+    });
     store.pushToast('success', `Автоподтверждено этапов по 7-дневной защите исполнителя: ${res.autoApprovedCount}.`);
   };
 
@@ -819,15 +821,8 @@ export function useMarketplaceData() {
       updatedAt: new Date().toISOString(),
     };
 
-    if (firebaseUser) {
-      await createDisputeDoc(dispute);
-      await updateContractDoc(contract.id, { status: 'disputed' });
-    } else {
-      store.setDemoDisputes((prev) => [dispute, ...prev]);
-      store.setDemoContracts((prev) =>
-        prev.map((c) => (c.id === contract.id ? { ...c, status: 'disputed' } : c))
-      );
-    }
+    await createDisputeDoc(dispute);
+    await updateContractDoc(contract.id, { status: 'disputed' });
     store.pushToast('info', 'Спор открыт и передан в службу безопасности VibeWorking.');
   };
 
@@ -844,44 +839,19 @@ export function useMarketplaceData() {
         targetContract.releasedAmount,
         resolution
       );
-      if (firebaseUser) {
-        await updateContractDoc(targetContract.id, {
-          escrowBalance: amounts.nextEscrowBalance,
-          releasedAmount: amounts.nextReleasedAmount,
-          status: 'resolved',
-        });
-      } else {
-        store.setDemoContracts((prev) =>
-          prev.map((c) =>
-            c.id === targetContract.id
-              ? {
-                  ...c,
-                  escrowBalance: amounts.nextEscrowBalance,
-                  releasedAmount: amounts.nextReleasedAmount,
-                  status: 'resolved',
-                }
-              : c
-          )
-        );
-      }
+      await updateContractDoc(targetContract.id, {
+        escrowBalance: amounts.nextEscrowBalance,
+        releasedAmount: amounts.nextReleasedAmount,
+        status: 'resolved',
+      });
     }
 
-    if (firebaseUser) {
-      await updateDisputeDoc(dispute.id, {
-        status: 'resolved',
-        resolution,
-        adminNote: adminNote.trim(),
-      });
-    } else {
-      store.setDemoDisputes((prev) =>
-        prev.map((d) =>
-          d.id === dispute.id
-            ? { ...d, status: 'resolved', resolution, adminNote: adminNote.trim() }
-            : d
-        )
-      );
-    }
-    store.pushToast('success', 'Спор урегулирован, средства на эскроу распределены.');
+    await updateDisputeDoc(dispute.id, {
+      status: 'resolved',
+      resolution,
+      adminNote: adminNote.trim(),
+    });
+    store.pushToast('success', 'Спор урегулирован, средства на защищённом счёте распределены.');
   };
 
   const sendMessage = async (
@@ -926,20 +896,8 @@ export function useMarketplaceData() {
       createdAt: new Date().toISOString(),
     };
 
-    if (firebaseUser) {
-      await sendChatMessageDoc(msg);
-      await createNotificationDoc(notif);
-    } else {
-      store.setDemoMessages(room.id, (prev) => [...prev, msg]);
-      store.setDemoChats((prev) =>
-        prev.map((c) =>
-          c.id === room.id
-            ? { ...c, lastMessage: msg.text.slice(0, 160), updatedAt: new Date().toISOString() }
-            : c
-        )
-      );
-      store.setDemoNotifications((prev) => [notif, ...prev]);
-    }
+    await sendChatMessageDoc(msg);
+    await createNotificationDoc(notif);
 
     if (filtered.wasFiltered && filtered.reason) {
       store.pushToast('info', filtered.reason);
@@ -980,11 +938,7 @@ export function useMarketplaceData() {
       createdAt: new Date().toISOString(),
     };
 
-    if (firebaseUser) {
-      await createReviewDoc(review);
-    } else {
-      store.setDemoReviews((prev) => [review, ...prev]);
-    }
+    await createReviewDoc(review);
     store.pushToast('success', 'Отзыв опубликован! Спасибо за вклад в доверие сообщества.');
   };
 
@@ -996,26 +950,24 @@ export function useMarketplaceData() {
     if (review.replyText) {
       throw new Error('На отзыв можно ответить только один раз.');
     }
-    if (firebaseUser) {
-      await updateReviewDoc(review.id, { replyText: replyText.trim() });
-    } else {
-      store.setDemoReviews((prev) =>
-        prev.map((r) => (r.id === review.id ? { ...r, replyText: replyText.trim() } : r))
-      );
-    }
+    await updateReviewDoc(review.id, { replyText: replyText.trim() });
     store.pushToast('success', 'Ответ опубликован.');
   };
 
   const markNotificationRead = async (id: string) => {
-    if (firebaseUser) {
-      await markNotificationReadDoc(id);
-    } else {
-      store.setDemoNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
-    }
+    if (!firebaseUser) return;
+    await markNotificationReadDoc(id);
+  };
+
+  const markAllNotificationsRead = async () => {
+    if (!firebaseUser) return;
+    const unread = notifications.filter((n) => !n.read);
+    if (unread.length === 0) return;
+    await Promise.allSettled(unread.map((n) => markNotificationReadDoc(n.id)));
   };
 
   const saveProfileEdits = async (patch: Partial<PublicProfile>) => {
-    if (!userPrivate) throw new Error('Требуется вход в аккаунт.');
+    if (!firebaseUser || !userPrivate) throw new Error('Требуется вход в аккаунт.');
     const safePatch: Partial<PublicProfile> = {
       ...patch,
       ...(patch.bio !== undefined ? { bio: patch.bio.slice(0, 500) } : {}),
@@ -1023,56 +975,13 @@ export function useMarketplaceData() {
       ...(patch.portfolio !== undefined ? { portfolio: patch.portfolio.slice(0, 12) } : {}),
       ...(patch.timezone !== undefined ? { timezone: patch.timezone.slice(0, 64) } : {}),
     };
-    if (firebaseUser) {
-      await updatePublicProfileDoc(userPrivate.uid, safePatch);
-    } else {
-      store.setDemoProfiles((prev) =>
-        prev.map((p) => (p.uid === userPrivate.uid ? { ...p, ...safePatch, updatedAt: new Date().toISOString() } : p))
-      );
-    }
+    await updatePublicProfileDoc(userPrivate.uid, safePatch);
     store.pushToast('success', 'Профиль обновлён.');
   };
 
-  const seedStarterCatalog = async () => {
-    if (!firebaseUser || !isAdmin) return;
-    await seedStarterFirestoreData(SEED_JOBS, SEED_PUBLIC_PROFILES);
-    store.pushToast('success', 'Стартовые заказы и профили добавлены в базу.');
-  };
-
   const setConsentDecision = async (consent: ParentConsentRecord, decision: 'approved' | 'revoked') => {
-    if (firebaseUser) {
-      await updateParentConsentStatus(consent.id, consent.teenUid, decision);
-    } else {
-      const now = new Date().toISOString();
-      store.setDemoConsents((prev) =>
-        prev.map((c) => (c.id === consent.id ? { ...c, status: decision, updatedAt: now } : c))
-      );
-      store.setDemoUsers((prev) =>
-        prev.map((u) =>
-          u.uid === consent.teenUid
-            ? {
-                ...u,
-                parentalConsentStatus: decision,
-                accountStatus: decision === 'approved' ? 'active' : 'suspended',
-                idVerified: decision === 'approved',
-                updatedAt: now,
-              }
-            : u
-        )
-      );
-      store.setDemoProfiles((prev) =>
-        prev.map((p) =>
-          p.uid === consent.teenUid
-            ? {
-                ...p,
-                accountStatus: decision === 'approved' ? 'active' : 'suspended',
-                idVerified: decision === 'approved',
-                updatedAt: now,
-              }
-            : p
-        )
-      );
-    }
+    if (!firebaseUser) throw new Error('Войдите в аккаунт родителя, чтобы подтвердить согласие.');
+    await updateParentConsentStatus(consent.id, consent.teenUid, decision);
     store.pushToast(
       decision === 'approved' ? 'success' : 'info',
       decision === 'approved'
@@ -1083,61 +992,31 @@ export function useMarketplaceData() {
 
   // Admin moderation helpers
   const adminToggleUserBan = async (targetUser: UserPrivate) => {
-    if (!isAdmin) return;
+    if (!isAdmin || !firebaseUser) return;
     const nextBanned = !targetUser.isBanned;
     const nextStatus = nextBanned ? 'banned' : 'active';
-    if (firebaseUser) {
-      await updateUserPrivateDoc(targetUser.uid, { isBanned: nextBanned, accountStatus: nextStatus });
-      await updatePublicProfileDoc(targetUser.uid, { accountStatus: nextStatus });
-    } else {
-      store.setDemoUsers((prev) =>
-        prev.map((u) => (u.uid === targetUser.uid ? { ...u, isBanned: nextBanned, accountStatus: nextStatus } : u))
-      );
-      store.setDemoProfiles((prev) =>
-        prev.map((p) => (p.uid === targetUser.uid ? { ...p, accountStatus: nextStatus } : p))
-      );
-    }
+    await updateUserPrivateDoc(targetUser.uid, { isBanned: nextBanned, accountStatus: nextStatus });
+    await updatePublicProfileDoc(targetUser.uid, { accountStatus: nextStatus });
     store.pushToast('info', `${targetUser.displayName}: ${nextBanned ? 'заблокирован' : 'разблокирован'}.`);
   };
 
   const adminManualVerifyUser = async (targetUser: UserPrivate) => {
-    if (!isAdmin) return;
-    if (firebaseUser) {
-      await updateUserPrivateDoc(targetUser.uid, { idVerified: true, accountStatus: 'active' });
-      await updatePublicProfileDoc(targetUser.uid, { idVerified: true, accountStatus: 'active' });
-    } else {
-      store.setDemoUsers((prev) =>
-        prev.map((u) => (u.uid === targetUser.uid ? { ...u, idVerified: true, accountStatus: 'active' } : u))
-      );
-      store.setDemoProfiles((prev) =>
-        prev.map((p) => (p.uid === targetUser.uid ? { ...p, idVerified: true, accountStatus: 'active' } : p))
-      );
-    }
-    store.pushToast('success', `${targetUser.displayName} прошёл(ла) ручную верификацию.`);
+    if (!isAdmin || !firebaseUser) return;
+    await updateUserPrivateDoc(targetUser.uid, { idVerified: true, accountStatus: 'active' });
+    await updatePublicProfileDoc(targetUser.uid, { idVerified: true, accountStatus: 'active' });
+    store.pushToast('success', `${targetUser.displayName} прошёл(ла) ручную проверку.`);
   };
 
   const adminModerateJob = async (job: Job, decision: 'approved' | 'rejected') => {
-    if (!isAdmin) return;
+    if (!isAdmin || !firebaseUser) return;
     const nextStatus = decision === 'rejected' ? 'rejected' : 'open';
-    if (firebaseUser) {
-      await updateJobDoc(job.id, { moderationStatus: decision, status: nextStatus });
-    } else {
-      store.setDemoJobs((prev) =>
-        prev.map((j) => (j.id === job.id ? { ...j, moderationStatus: decision, status: nextStatus } : j))
-      );
-    }
+    await updateJobDoc(job.id, { moderationStatus: decision, status: nextStatus });
     store.pushToast('info', `Заказ «${job.title}»: ${decision === 'approved' ? 'одобрен' : 'отклонён'}.`);
   };
 
   const adminToggleReviewVisibility = async (review: Review) => {
-    if (!isAdmin) return;
-    if (firebaseUser) {
-      await updateReviewDoc(review.id, { isHidden: !review.isHidden });
-    } else {
-      store.setDemoReviews((prev) =>
-        prev.map((r) => (r.id === review.id ? { ...r, isHidden: !r.isHidden } : r))
-      );
-    }
+    if (!isAdmin || !firebaseUser) return;
+    await updateReviewDoc(review.id, { isHidden: !review.isHidden });
     store.pushToast('info', review.isHidden ? 'Отзыв восстановлен.' : 'Отзыв скрыт модератором.');
   };
 
@@ -1149,11 +1028,17 @@ export function useMarketplaceData() {
     disputes,
     chats,
     reviews,
+    notifications,
     profiles,
     users,
     consents,
-    notifications,
+    subscriptions,
+    toggleCategorySubscription,
+    setCategoryEmailAlerts,
+    toggleSavedJob,
     postJob,
+    updateJobStatus,
+    deleteJob,
     submitBid,
     inviteToInterview,
     hireFreelancer,
@@ -1168,8 +1053,8 @@ export function useMarketplaceData() {
     submitReview,
     replyToReview,
     markNotificationRead,
+    markAllNotificationsRead,
     saveProfileEdits,
-    seedStarterCatalog,
     setConsentDecision,
     adminToggleUserBan,
     adminManualVerifyUser,
