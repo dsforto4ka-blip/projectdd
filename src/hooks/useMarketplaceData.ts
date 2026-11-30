@@ -46,6 +46,7 @@ import {
   sanitizePreHireMessage,
   submitMilestoneDeliverable,
 } from '../lib/rules';
+import { apiUrl } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import { useAuth } from './useAuth';
 import {
@@ -282,7 +283,7 @@ export function useMarketplaceData() {
       if (!firebaseUser) return {};
       try {
         const idToken = await firebaseUser.getIdToken();
-        const res = await fetch('/api/subscriptions/sync', {
+        const res = await fetch(apiUrl('/api/subscriptions/sync'), {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -459,7 +460,7 @@ export function useMarketplaceData() {
 
     try {
       const idToken = await firebaseUser.getIdToken();
-      await fetch('/api/notifications/new-job', {
+      await fetch(apiUrl('/api/notifications/new-job'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

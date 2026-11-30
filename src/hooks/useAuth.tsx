@@ -24,6 +24,7 @@ import {
   updatePublicProfileDoc,
 } from '../lib/firestoreService';
 import { ADMIN_BOOTSTRAP_EMAIL, evaluateAgeFromDob } from '../lib/rules';
+import { fetchApiJson } from '../lib/api';
 import { useAppStore } from '../lib/store';
 import type { PublicProfile, UserPrivate, UserRole } from '../types';
 
@@ -214,38 +215,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const sendEmailOtp = async (email: string): Promise<{ cooldownSeconds: number }> => {
     const cleanEmail = email.trim().toLowerCase();
-    const res = await fetch('/api/auth/send-otp', {
+    const data = await fetchApiJson<{ ok: boolean; cooldownSeconds?: number }>('/api/auth/send-otp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: cleanEmail }),
+      body: { email: cleanEmail },
     });
-    const data = (await res.json().catch(() => ({}))) as {
-      ok?: boolean;
-      code?: string;
-      error?: string;
-      cooldownSeconds?: number;
-    };
-    if (!res.ok || !data.ok) {
-      const err = new Error(data.error || 'Не удалось отправить код на почту.') as Error & { code?: string };
-      if (data.code) err.code = data.code;
-      throw err;
-    }
     return { cooldownSeconds: data.cooldownSeconds || 60 };
   };
 
   const verifyEmailOtp = async (email: string, code: string): Promise<string> => {
-    const res = await fetch('/api/auth/verify-otp', {
+    const data = await fetchApiJson<{ ok: boolean; verificationToken?: string }>('/api/auth/verify-otp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email.trim().toLowerCase(), code: code.trim() }),
+      body: { email: email.trim().toLowerCase(), code: code.trim() },
     });
-    const data = (await res.json().catch(() => ({}))) as {
-      ok?: boolean;
-      verificationToken?: string;
-      error?: string;
-    };
-    if (!res.ok || !data.ok || !data.verificationToken) {
-      throw new Error(data.error || 'Неверный код подтверждения.');
+    if (!data.verificationToken) {
+      throw new Error('Неверный код подтверждения.');
     }
     return data.verificationToken;
   };
@@ -356,19 +339,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const idToken = await firebaseUser.getIdToken();
-        const res = await fetch('/api/notifications/parent-consent', {
+        const data = await fetchApiJson<{ sent?: boolean }>('/api/notifications/parent-consent', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${idToken}`,
-          },
-          body: JSON.stringify({
+          idToken,
+          body: {
             parentEmail: cleanParentEmail,
             teenName: cleanName,
             consentId,
-          }),
+          },
         });
-        const data = (await res.json().catch(() => ({}))) as { sent?: boolean };
         parentEmailSent = Boolean(data.sent);
       } catch {
         parentEmailSent = false;

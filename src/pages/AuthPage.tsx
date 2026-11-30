@@ -11,9 +11,10 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
+import { fetchApiJson } from '../lib/api';
 import { useAppStore } from '../lib/store';
 
-type AuthMode = 'register_otp' | 'login_password' | 'email_link';
+type AuthMode = 'register_otp' | 'register_email' | 'login_password' | 'email_link';
 
 export function AuthPage() {
   const {
@@ -30,7 +31,8 @@ export function AuthPage() {
   const pushToast = useAppStore((s) => s.pushToast);
   const navigate = useNavigate();
 
-  const [mode, setMode] = useState<AuthMode>('register_otp');
+  const [mode, setMode] = useState<AuthMode>('register_email');
+  const [otpBackendReady, setOtpBackendReady] = useState<boolean | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -38,9 +40,26 @@ export function AuthPage() {
   const [otpStep, setOtpStep] = useState<'email' | 'code' | 'finish'>('email');
   const [linkSent, setLinkSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const [smtpUnconfigured, setSmtpUnconfigured] = useState(false);
+  const [showFallbackSwitch, setShowFallbackSwitch] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchApiJson<{ configured?: boolean }>('/api/email/status')
+      .then((res) => {
+        if (!active) return;
+        const ready = Boolean(res.configured);
+        setOtpBackendReady(ready);
+        if (ready) setMode('register_otp');
+      })
+      .catch(() => {
+        if (active) setOtpBackendReady(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (firebaseUser && userPrivate) {
@@ -82,7 +101,7 @@ export function AuthPage() {
   const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    setSmtpUnconfigured(false);
+    setShowFallbackSwitch(false);
     if (!email.trim() || !email.includes('@')) {
       setErrorMsg('Введите корректный адрес электронной почты.');
       return;
@@ -95,9 +114,7 @@ export function AuthPage() {
       pushToast('success', `6-значный код отправлен на ${email.trim().toLowerCase()}. Проверьте почту.`);
     } catch (err) {
       const typed = err as Error & { code?: string };
-      if (typed.code === 'EMAIL_NOT_CONFIGURED') {
-        setSmtpUnconfigured(true);
-      }
+      setShowFallbackSwitch(true);
       setErrorMsg(typed.message || 'Не удалось отправить код на почту.');
     } finally {
       setLoading(false);
@@ -133,7 +150,7 @@ export function AuthPage() {
     setLoading(true);
     try {
       await registerWithEmailAfterOtp(email, password, displayName);
-      pushToast('success', 'Аккаунт создан! Укажите возраст и роль на следующем шаге.');
+      pushToast('success', 'Аккаунт создан! Письмо для подтверждения отправлено на почту.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Не удалось завершить регистрацию.');
     } finally {
@@ -178,7 +195,7 @@ export function AuthPage() {
   const switchMode = (next: AuthMode) => {
     setMode(next);
     setErrorMsg(null);
-    setSmtpUnconfigured(false);
+    setShowFallbackSwitch(false);
     setLinkSent(false);
   };
 
@@ -204,14 +221,23 @@ export function AuthPage() {
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-2">
               <p>{errorMsg}</p>
-              {smtpUnconfigured && (
-                <button
-                  type="button"
-                  onClick={() => handleSendEmailLink()}
-                  className="inline-flex items-center gap-1.5 font-semibold underline text-rose-900 dark:text-rose-100"
-                >
-                  Отправить письмо со ссылкой через встроенную почту Firebase
-                </button>
+              {showFallbackSwitch && (
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('register_email')}
+                    className="font-semibold underline text-rose-900 dark:text-rose-100"
+                  >
+                    Регистрация по почте и паролю
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSendEmailLink()}
+                    className="font-semibold underline text-rose-900 dark:text-rose-100"
+                  >
+                    Отправить ссылку для входа
+                  </button>
+                </div>
               )}
             </div>
           </div>
@@ -253,17 +279,17 @@ export function AuthPage() {
         </div>
 
         {/* Auth Mode Switcher */}
-        <div className="grid grid-cols-3 gap-1 p-1 bg-neutral-100 dark:bg-dark-input rounded-lg mb-5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-neutral-100 dark:bg-dark-input rounded-lg mb-5">
           <button
             type="button"
-            onClick={() => switchMode('register_otp')}
+            onClick={() => switchMode('register_email')}
             className={`py-2 px-2 text-xs font-medium rounded-md transition-colors ${
-              mode === 'register_otp'
+              mode === 'register_email'
                 ? 'bg-white dark:bg-dark-elevated text-neutral-900 dark:text-white shadow-sm'
                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
             }`}
           >
-            Регистрация по коду
+            Регистрация
           </button>
           <button
             type="button"
@@ -274,7 +300,18 @@ export function AuthPage() {
                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
             }`}
           >
-            Вход по паролю
+            Вход
+          </button>
+          <button
+            type="button"
+            onClick={() => switchMode('register_otp')}
+            className={`py-2 px-2 text-xs font-medium rounded-md transition-colors ${
+              mode === 'register_otp'
+                ? 'bg-white dark:bg-dark-elevated text-neutral-900 dark:text-white shadow-sm'
+                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+            }`}
+          >
+            По коду
           </button>
           <button
             type="button"
@@ -285,13 +322,88 @@ export function AuthPage() {
                 : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
             }`}
           >
-            Ссылка на почту
+            По ссылке
           </button>
         </div>
 
-        {/* Mode 1: Real 6-digit OTP registration */}
+        {/* Mode 0: Direct Email + Password Registration (works everywhere incl. GitHub Pages) */}
+        {mode === 'register_email' && (
+          <form onSubmit={handleCompleteRegistration} className="space-y-4">
+            <div>
+              <label htmlFor="direct-name" className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Имя или псевдоним
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <input
+                  id="direct-name"
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Артём Соколов"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-neutral-300 dark:border-dark-border bg-white dark:bg-dark-input text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand"
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="direct-email" className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Электронная почта
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <input
+                  id="direct-email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="ivan@yandex.ru"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-neutral-300 dark:border-dark-border bg-white dark:bg-dark-input text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand"
+                />
+              </div>
+            </div>
+            <div>
+              <label htmlFor="direct-password" className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Пароль (от 6 символов)
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+                <input
+                  id="direct-password"
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-lg border border-neutral-300 dark:border-dark-border bg-white dark:bg-dark-input text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand"
+                />
+              </div>
+              <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+                После создания аккаунта отправим письмо для подтверждения почты.
+              </p>
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-brand text-brand-ink text-sm font-semibold hover:bg-brand-hover transition-colors disabled:opacity-50"
+            >
+              <span>{loading ? 'Создание аккаунта...' : 'Зарегистрироваться'}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </form>
+        )}
+
+        {/* Mode 1: Real 6-digit OTP registration (requires Node.js mail server) */}
         {mode === 'register_otp' && otpStep === 'email' && (
           <form onSubmit={handleSendOtp} className="space-y-4">
+            {otpBackendReady === false && (
+              <div className="rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-900 dark:text-amber-200">
+                Отправка 6-значных кодов требует запущенного Node.js-сервера (GitHub Pages работает без сервера). Для мгновенной регистрации на GitHub Pages используйте вкладку «Регистрация» или «По ссылке».
+              </div>
+            )}
             <div>
               <label htmlFor="reg-email" className="block text-xs font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
                 Электронная почта
@@ -498,7 +610,7 @@ export function AuthPage() {
                 />
               </div>
               <p className="mt-1.5 text-xs text-neutral-500 dark:text-neutral-400">
-                Придёт письмо со ссылкой для быстрого входа без пароля.
+                Придёт письмо со ссылкой для быстрого входа без пароля (работает и на GitHub Pages).
               </p>
             </div>
             <button

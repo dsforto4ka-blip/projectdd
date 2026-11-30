@@ -105,11 +105,31 @@ function safeEqualHex(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+function cleanEnv(name: string): string {
+  const raw = process.env[name];
+  if (!raw) return '';
+  let val = raw.trim();
+  if (
+    (val.startsWith('"') && val.endsWith('"')) ||
+    (val.startsWith("'") && val.endsWith("'"))
+  ) {
+    val = val.slice(1, -1).trim();
+  }
+  return val;
+}
+
+class SafeEmailError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SafeEmailError';
+  }
+}
+
 function getEmailProvider(): 'smtp' | 'resend' | 'none' {
-  if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+  if (cleanEnv('SMTP_HOST') && cleanEnv('SMTP_USER') && cleanEnv('SMTP_PASS')) {
     return 'smtp';
   }
-  if (process.env.RESEND_API_KEY) {
+  if (cleanEnv('RESEND_API_KEY')) {
     return 'resend';
   }
   return 'none';
@@ -122,37 +142,63 @@ async function sendRealEmail(params: {
   html: string;
 }): Promise<void> {
   const provider = getEmailProvider();
+  const smtpFrom = cleanEnv('SMTP_FROM');
+  const smtpUser = cleanEnv('SMTP_USER');
   const fromAddress =
-    process.env.SMTP_FROM || process.env.SMTP_USER || 'VibeWorking <no-reply@vibeworking.ru>';
+    smtpFrom ||
+    (provider === 'resend'
+      ? 'VibeWorking <onboarding@resend.dev>'
+      : smtpUser || 'VibeWorking <no-reply@vibeworking.ru>');
 
   if (provider === 'smtp') {
-    const port = Number(process.env.SMTP_PORT || 465);
-    const secure =
-      process.env.SMTP_SECURE !== undefined ? process.env.SMTP_SECURE === 'true' : port === 465;
+    const port = Number(cleanEnv('SMTP_PORT') || 465);
+    const secureEnv = cleanEnv('SMTP_SECURE');
+    const secure = secureEnv !== '' ? secureEnv === 'true' : port === 465;
     const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
+      host: cleanEnv('SMTP_HOST'),
       port,
       secure,
       auth: {
-        user: process.env.SMTP_USER,
-        pass: process.env.SMTP_PASS,
+        user: smtpUser,
+        pass: cleanEnv('SMTP_PASS'),
       },
     });
-    await transporter.sendMail({
-      from: fromAddress,
-      to: params.to,
-      subject: params.subject,
-      text: params.text,
-      html: params.html,
-    });
-    return;
+    try {
+      await transporter.sendMail({
+        from: fromAddress,
+        to: params.to,
+        subject: params.subject,
+        text: params.text,
+        html: params.html,
+      });
+      return;
+    } catch (err) {
+      const smtpErr = err as Error & { code?: string; responseCode?: number };
+      if (smtpErr.code === 'EAUTH' || smtpErr.responseCode === 535) {
+        throw new SafeEmailError(
+          'Ошибка авторизации SMTP: проверьте логин (SMTP_USER) и пароль приложения (SMTP_PASS).'
+        );
+      }
+      if (
+        smtpErr.code === 'ECONNECTION' ||
+        smtpErr.code === 'ECONNREFUSED' ||
+        smtpErr.code === 'ETIMEDOUT' ||
+        smtpErr.code === 'ENOTFOUND'
+      ) {
+        throw new SafeEmailError(
+          'Не удалось подключиться к SMTP-серверу: проверьте SMTP_HOST и SMTP_PORT.'
+        );
+      }
+      throw err;
+    }
   }
 
   if (provider === 'resend') {
+    const apiKey = cleanEnv('RESEND_API_KEY');
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
@@ -165,7 +211,25 @@ async function sendRealEmail(params: {
     });
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      throw new Error(`Ошибка почтового сервиса (${res.status}): ${errText.slice(0, 180)}`);
+      if (res.status === 401 || /api key is invalid|missing api key|restricted/i.test(errText)) {
+        throw new SafeEmailError(
+          'Неверный или недействительный ключ RESEND_API_KEY на сервере (проверьте, что ключ скопирован полностью без кавычек и пробелов).'
+        );
+      }
+      if (res.status === 403 && /testing emails|own email|verify a domain/i.test(errText)) {
+        throw new SafeEmailError(
+          'Resend с адресом onboarding@resend.dev отправляет письма только на вашу собственную почту (от аккаунта Resend). Для отправки другим людям подтвердите свой домен в Resend и задайте SMTP_FROM, либо используйте SMTP (Яндекс / Mail.ru / Gmail).'
+        );
+      }
+      if ((res.status === 403 || res.status === 422) && /domain is not verified|invalid.*from/i.test(errText)) {
+        throw new SafeEmailError(
+          'Домен в SMTP_FROM не подтверждён в Resend. Подтвердите домен в Resend или удалите переменную SMTP_FROM для тестов на свою почту.'
+        );
+      }
+      if (res.status === 429) {
+        throw new SafeEmailError('Слишком много запросов к Resend. Попробуйте ещё раз через минуту.');
+      }
+      throw new SafeEmailError(`Почтовый сервис Resend вернул ошибку (код ${res.status}).`);
     }
     return;
   }
@@ -233,7 +297,7 @@ async function verifyFirebaseIdToken(req: Request): Promise<VerifiedFirebaseUser
 }
 
 function getSafeBaseUrl(req: Request): string {
-  const configured = process.env.APP_URL?.trim();
+  const configured = cleanEnv('APP_URL');
   if (configured && /^https?:\/\//i.test(configured)) {
     return configured.replace(/\/$/, '');
   }
@@ -245,6 +309,26 @@ function getSafeBaseUrl(req: Request): string {
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '256kb' }));
+
+  const allowedOrigins = cleanEnv('CORS_ORIGIN')
+    .split(',')
+    .map((s) => s.trim().replace(/^["']|["']$/g, ''))
+    .filter(Boolean);
+
+  app.use('/api', (req: Request, res: Response, next) => {
+    const origin = req.headers.origin;
+    if (origin && (allowedOrigins.includes(origin) || allowedOrigins.includes('*'))) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
 
   app.get('/api/email/status', (_req: Request, res: Response) => {
     const provider = getEmailProvider();
@@ -309,10 +393,14 @@ async function startServer() {
 
       res.json({ ok: true, cooldownSeconds: Math.floor(OTP_COOLDOWN_MS / 1000) });
     } catch (err) {
-      console.error('Failed to send OTP email:', err);
+      const msg = err instanceof SafeEmailError ? err.message : undefined;
+      console.error('Failed to send OTP email:', err instanceof Error ? err.message : err);
       res.status(502).json({
         ok: false,
-        error: 'Не удалось отправить письмо с кодом. Проверьте настройки SMTP / Resend на сервере.',
+        code: 'EMAIL_SEND_FAILED',
+        error:
+          msg ||
+          'Не удалось отправить письмо с кодом. Проверьте настройки SMTP / Resend на сервере.',
       });
     }
   });
@@ -523,8 +611,13 @@ async function startServer() {
       });
       res.json({ ok: true, sent: true, emailDeliveryConfigured: true });
     } catch (err) {
-      console.error('Failed to send parent consent email:', err);
-      res.status(502).json({ ok: false, error: 'Не удалось отправить письмо родителю.' });
+      const msg = err instanceof SafeEmailError ? err.message : undefined;
+      console.error('Failed to send parent consent email:', err instanceof Error ? err.message : err);
+      res.status(502).json({
+        ok: false,
+        code: 'EMAIL_SEND_FAILED',
+        error: msg || 'Не удалось отправить письмо родителю.',
+      });
     }
   });
 
