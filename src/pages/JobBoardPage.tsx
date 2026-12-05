@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Search,
   Plus,
@@ -13,6 +14,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useMarketplaceData } from '../hooks/useMarketplaceData';
 import { CATEGORY_LABELS, JOB_CATEGORIES, LEVEL_LABELS, type JobCategory } from '../types';
 import { JobCard } from '../components/JobCard';
+import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../components/MotionPrimitives';
 
 const PAGE_SIZE = 6;
 
@@ -160,7 +162,7 @@ export function JobBoardPage() {
           )}
           <Link
             to="/jobs/new"
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-brand text-brand-ink text-xs font-semibold hover:bg-brand-hover transition-colors whitespace-nowrap shrink-0"
+            className="btn-sheen inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-brand text-brand-ink text-xs font-semibold hover:bg-brand-hover whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Разместить заказ</span>
@@ -210,20 +212,30 @@ export function JobBoardPage() {
                 Формат оплаты
               </span>
               <div className="grid grid-cols-3 gap-1 p-1 bg-neutral-100 dark:bg-dark-input rounded-lg">
-                {(['all', 'fixed', 'hourly'] as const).map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => setBudgetType(type)}
-                    className={`py-1.5 px-1.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
-                      budgetType === type
-                        ? 'bg-white dark:bg-dark-elevated text-neutral-900 dark:text-white shadow-sm'
-                        : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {PAYMENT_TYPE_LABELS[type]}
-                  </button>
-                ))}
+                {(['all', 'fixed', 'hourly'] as const).map((type) => {
+                  const active = budgetType === type;
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => setBudgetType(type)}
+                      className={`relative py-1.5 px-1.5 text-[11px] font-medium rounded-md whitespace-nowrap ${
+                        active
+                          ? 'text-neutral-900 dark:text-white'
+                          : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="filter-budget-pill"
+                          transition={SPRING_SNAPPY}
+                          className="absolute inset-0 rounded-md bg-white dark:bg-dark-elevated shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10">{PAYMENT_TYPE_LABELS[type]}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -232,20 +244,30 @@ export function JobBoardPage() {
                 Уровень опыта
               </span>
               <div className="flex flex-wrap gap-1 p-1 bg-neutral-100 dark:bg-dark-input rounded-lg">
-                {(['all', 'beginner', 'intermediate'] as const).map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => setLevel(lvl)}
-                    className={`flex-1 py-1.5 px-2.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                      level === lvl
-                        ? 'bg-white dark:bg-dark-elevated text-neutral-900 dark:text-white shadow-sm'
-                        : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {LEVEL_FILTER_LABELS[lvl]}
-                  </button>
-                ))}
+                {(['all', 'beginner', 'intermediate'] as const).map((lvl) => {
+                  const active = level === lvl;
+                  return (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => setLevel(lvl)}
+                      className={`relative flex-1 py-1.5 px-2.5 text-xs font-medium rounded-md whitespace-nowrap ${
+                        active
+                          ? 'text-neutral-900 dark:text-white'
+                          : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="filter-level-pill"
+                          transition={SPRING_SNAPPY}
+                          className="absolute inset-0 rounded-md bg-white dark:bg-dark-elevated shadow-sm"
+                        />
+                      )}
+                      <span className="relative z-10">{LEVEL_FILTER_LABELS[lvl]}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -341,9 +363,9 @@ export function JobBoardPage() {
                   >
                     <span className="truncate">{CATEGORY_LABELS[cat]}</span>
                     {isSub ? (
-                      <Bell className="w-3.5 h-3.5 shrink-0 fill-current" aria-hidden="true" />
+                      <Bell key="sub" className="w-3.5 h-3.5 shrink-0 fill-current animate-pop" aria-hidden="true" />
                     ) : (
-                      <BellOff className="w-3.5 h-3.5 shrink-0 opacity-45" aria-hidden="true" />
+                      <BellOff key="unsub" className="w-3.5 h-3.5 shrink-0 opacity-45" aria-hidden="true" />
                     )}
                   </button>
                 );
@@ -443,14 +465,28 @@ export function JobBoardPage() {
           ) : (
             <>
               <div className="space-y-3">
-                {visibleJobs.map((job) => (
-                  <JobCard
-                    key={job.id}
-                    job={job}
-                    isSaved={savedJobIds.has(job.id)}
-                    onToggleSave={handleToggleSave}
-                  />
-                ))}
+                <AnimatePresence mode="popLayout">
+                  {visibleJobs.map((job, idx) => (
+                    <motion.div
+                      key={job.id}
+                      layout
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.98 }}
+                      transition={{
+                        duration: 0.2,
+                        delay: Math.min(idx * 0.03, 0.15),
+                        ease: EASE_OUT_EXPO,
+                      }}
+                    >
+                      <JobCard
+                        job={job}
+                        isSaved={savedJobIds.has(job.id)}
+                        onToggleSave={handleToggleSave}
+                      />
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
               </div>
               {visibleCount < filteredJobs.length && (
                 <div className="pt-2 text-center">

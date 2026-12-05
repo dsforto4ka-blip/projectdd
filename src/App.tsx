@@ -1,8 +1,19 @@
 import { useEffect } from 'react';
-import { BrowserRouter, HashRouter, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  BrowserRouter,
+  HashRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
+import { AnimatePresence, MotionConfig } from 'motion/react';
 import { AuthProvider } from './hooks/useAuth';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
+import { PageTransition, ScrollToTop } from './components/MotionPrimitives';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { LandingPage } from './pages/LandingPage';
 import { AuthPage } from './pages/AuthPage';
@@ -38,85 +49,154 @@ function EmailLinkHandler() {
   return null;
 }
 
+function AnimatedRoutes() {
+  const location = useLocation();
+
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <Routes location={location} key={location.pathname}>
+        <Route
+          path="/"
+          element={
+            <PageTransition>
+              <LandingPage />
+            </PageTransition>
+          }
+        />
+        <Route
+          path="/auth"
+          element={
+            <PageTransition>
+              <AuthPage />
+            </PageTransition>
+          }
+        />
+        <Route
+          path="/parent-consent"
+          element={
+            <PageTransition>
+              <ParentConsentPage />
+            </PageTransition>
+          }
+        />
+        <Route
+          path="/jobs"
+          element={
+            <PageTransition>
+              <JobBoardPage />
+            </PageTransition>
+          }
+        />
+        <Route
+          path="/jobs/:id"
+          element={
+            <PageTransition>
+              <JobDetailPage />
+            </PageTransition>
+          }
+        />
+        <Route
+          path="/profile/:uid"
+          element={
+            <PageTransition>
+              <ProfilePage />
+            </PageTransition>
+          }
+        />
+
+        <Route
+          path="/onboarding"
+          element={
+            <PageTransition>
+              <ProtectedRoute>
+                <OnboardingPage />
+              </ProtectedRoute>
+            </PageTransition>
+          }
+        />
+        <Route
+          path="/jobs/new"
+          element={
+            <PageTransition>
+              <ProtectedRoute requireActive>
+                <PostJobPage />
+              </ProtectedRoute>
+            </PageTransition>
+          }
+        />
+        <Route
+          path="/contracts"
+          element={
+            <PageTransition>
+              <ProtectedRoute requireActive>
+                <ContractsPage />
+              </ProtectedRoute>
+            </PageTransition>
+          }
+        />
+        <Route
+          path="/contracts/:id"
+          element={
+            <PageTransition>
+              <ProtectedRoute requireActive>
+                <ContractDetailPage />
+              </ProtectedRoute>
+            </PageTransition>
+          }
+        />
+        <Route
+          path="/messages"
+          element={
+            <PageTransition>
+              <ProtectedRoute requireActive>
+                <MessagesPage />
+              </ProtectedRoute>
+            </PageTransition>
+          }
+        />
+        <Route
+          path="/profile"
+          element={
+            <PageTransition>
+              <ProtectedRoute>
+                <ProfilePage />
+              </ProtectedRoute>
+            </PageTransition>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <PageTransition>
+              <ProtectedRoute requireAdmin>
+                <AdminPage />
+              </ProtectedRoute>
+            </PageTransition>
+          }
+        />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </AnimatePresence>
+  );
+}
+
 export default function App() {
   const Router = useHashRouting ? HashRouter : BrowserRouter;
 
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <Router>
-          <EmailLinkHandler />
-          <Layout>
-            <Routes>
-              <Route path="/" element={<LandingPage />} />
-              <Route path="/auth" element={<AuthPage />} />
-              <Route path="/parent-consent" element={<ParentConsentPage />} />
-              <Route path="/jobs" element={<JobBoardPage />} />
-              <Route path="/jobs/:id" element={<JobDetailPage />} />
-              <Route path="/profile/:uid" element={<ProfilePage />} />
-
-              <Route
-                path="/onboarding"
-                element={
-                  <ProtectedRoute>
-                    <OnboardingPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/jobs/new"
-                element={
-                  <ProtectedRoute requireActive>
-                    <PostJobPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/contracts"
-                element={
-                  <ProtectedRoute requireActive>
-                    <ContractsPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/contracts/:id"
-                element={
-                  <ProtectedRoute requireActive>
-                    <ContractDetailPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/messages"
-                element={
-                  <ProtectedRoute requireActive>
-                    <MessagesPage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/profile"
-                element={
-                  <ProtectedRoute>
-                    <ProfilePage />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/admin"
-                element={
-                  <ProtectedRoute requireAdmin>
-                    <AdminPage />
-                  </ProtectedRoute>
-                }
-              />
-
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </Layout>
-        </Router>
-      </AuthProvider>
+      <MotionConfig reducedMotion="user">
+        <AuthProvider>
+          <Router>
+            <ScrollToTop />
+            <EmailLinkHandler />
+            <Layout>
+              <AnimatedRoutes />
+            </Layout>
+          </Router>
+        </AuthProvider>
+      </MotionConfig>
     </ErrorBoundary>
   );
 }

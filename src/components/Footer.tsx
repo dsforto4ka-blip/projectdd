@@ -20,20 +20,20 @@ export function Footer() {
         </div>
 
         <div className="flex flex-wrap items-center gap-5 text-xs text-neutral-600 dark:text-neutral-400">
-          <Link to="/jobs" className="hover:text-neutral-900 dark:hover:text-white transition-colors">
+          <Link to="/jobs" className="link-sweep hover:text-neutral-900 dark:hover:text-white transition-colors">
             Биржа заказов
           </Link>
-          <Link to="/parent-consent" className="hover:text-neutral-900 dark:hover:text-white transition-colors">
+          <Link to="/parent-consent" className="link-sweep hover:text-neutral-900 dark:hover:text-white transition-colors">
             Кабинет родителя
           </Link>
-          <Link to="/auth" className="hover:text-neutral-900 dark:hover:text-white transition-colors">
+          <Link to="/auth" className="link-sweep hover:text-neutral-900 dark:hover:text-white transition-colors">
             Войти
           </Link>
           <button
             type="button"
             onClick={toggleDarkMode}
             aria-label={darkMode ? 'Переключить на светлую тему' : 'Переключить на тёмную тему'}
-            className="inline-flex items-center gap-1.5 text-neutral-700 dark:text-neutral-200 hover:text-brand-text dark:hover:text-brand transition-colors"
+            className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-dark-elevated hover:text-brand-text dark:hover:text-brand transition-colors"
           >
             {darkMode ? <Sun className="w-3.5 h-3.5 text-brand" /> : <Moon className="w-3.5 h-3.5" />}
             <span>{darkMode ? 'Светлая' : 'Тёмная'}</span>

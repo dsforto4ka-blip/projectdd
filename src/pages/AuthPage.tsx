@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Mail,
   Lock,
@@ -13,8 +14,16 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { fetchApiJson } from '../lib/api';
 import { useAppStore } from '../lib/store';
+import { EASE_OUT_EXPO, SPRING_SNAPPY } from '../components/MotionPrimitives';
 
 type AuthMode = 'register_otp' | 'register_email' | 'login_password' | 'email_link';
+
+const AUTH_MODE_TABS: Array<{ id: AuthMode; label: string }> = [
+  { id: 'register_email', label: 'Регистрация' },
+  { id: 'login_password', label: 'Вход' },
+  { id: 'register_otp', label: 'По коду' },
+  { id: 'email_link', label: 'По ссылке' },
+];
 
 export function AuthPage() {
   const {
@@ -213,35 +222,41 @@ export function AuthPage() {
           Регистрация доступна с 14 лет. Для участников 14–17 лет потребуется согласие родителя (ст. 26 ГК РФ).
         </p>
 
-        {errorMsg && (
-          <div
-            role="alert"
-            className="mt-4 flex items-start gap-2.5 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200"
-          >
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="space-y-2">
-              <p>{errorMsg}</p>
-              {showFallbackSwitch && (
-                <div className="flex flex-wrap gap-3">
-                  <button
-                    type="button"
-                    onClick={() => switchMode('register_email')}
-                    className="font-semibold underline text-rose-900 dark:text-rose-100"
-                  >
-                    Регистрация по почте и паролю
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSendEmailLink()}
-                    className="font-semibold underline text-rose-900 dark:text-rose-100"
-                  >
-                    Отправить ссылку для входа
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
+        <AnimatePresence>
+          {errorMsg && (
+            <motion.div
+              role="alert"
+              initial={{ opacity: 0, y: -6, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -4, scale: 0.98 }}
+              transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
+              className="mt-4 flex items-start gap-2.5 rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-2">
+                <p>{errorMsg}</p>
+                {showFallbackSwitch && (
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={() => switchMode('register_email')}
+                      className="font-semibold underline text-rose-900 dark:text-rose-100"
+                    >
+                      Регистрация по почте и паролю
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSendEmailLink()}
+                      className="font-semibold underline text-rose-900 dark:text-rose-100"
+                    >
+                      Отправить ссылку для входа
+                    </button>
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <div className="mt-6">
           <button
@@ -280,52 +295,40 @@ export function AuthPage() {
 
         {/* Auth Mode Switcher */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-neutral-100 dark:bg-dark-input rounded-lg mb-5">
-          <button
-            type="button"
-            onClick={() => switchMode('register_email')}
-            className={`py-2 px-2 text-xs font-medium rounded-md transition-colors ${
-              mode === 'register_email'
-                ? 'bg-white dark:bg-dark-elevated text-neutral-900 dark:text-white shadow-sm'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-            }`}
-          >
-            Регистрация
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMode('login_password')}
-            className={`py-2 px-2 text-xs font-medium rounded-md transition-colors ${
-              mode === 'login_password'
-                ? 'bg-white dark:bg-dark-elevated text-neutral-900 dark:text-white shadow-sm'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-            }`}
-          >
-            Вход
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMode('register_otp')}
-            className={`py-2 px-2 text-xs font-medium rounded-md transition-colors ${
-              mode === 'register_otp'
-                ? 'bg-white dark:bg-dark-elevated text-neutral-900 dark:text-white shadow-sm'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-            }`}
-          >
-            По коду
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMode('email_link')}
-            className={`py-2 px-2 text-xs font-medium rounded-md transition-colors ${
-              mode === 'email_link'
-                ? 'bg-white dark:bg-dark-elevated text-neutral-900 dark:text-white shadow-sm'
-                : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-            }`}
-          >
-            По ссылке
-          </button>
+          {AUTH_MODE_TABS.map((tab) => {
+            const active = mode === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => switchMode(tab.id)}
+                className={`relative py-2 px-2 text-xs font-medium rounded-md whitespace-nowrap ${
+                  active
+                    ? 'text-neutral-900 dark:text-white'
+                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="auth-mode-tab-pill"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 rounded-md bg-white dark:bg-dark-elevated shadow-sm"
+                  />
+                )}
+                <span className="relative z-10">{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={mode === 'register_otp' ? `otp-${otpStep}` : `${mode}-${linkSent ? 'sent' : 'form'}`}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: EASE_OUT_EXPO }}
+          >
         {/* Mode 0: Direct Email + Password Registration (works everywhere incl. GitHub Pages) */}
         {mode === 'register_email' && (
           <form onSubmit={handleCompleteRegistration} className="space-y-4">
@@ -388,7 +391,7 @@ export function AuthPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-brand text-brand-ink text-sm font-semibold hover:bg-brand-hover transition-colors disabled:opacity-50"
+              className="btn-sheen w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-brand text-brand-ink text-sm font-semibold hover:bg-brand-hover disabled:opacity-50"
             >
               <span>{loading ? 'Создание аккаунта...' : 'Зарегистрироваться'}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -427,7 +430,7 @@ export function AuthPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-brand text-brand-ink text-sm font-semibold hover:bg-brand-hover transition-colors disabled:opacity-50"
+              className="btn-sheen w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-brand text-brand-ink text-sm font-semibold hover:bg-brand-hover disabled:opacity-50"
             >
               <span>{loading ? 'Отправка письма...' : 'Получить код на почту'}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -639,6 +642,8 @@ export function AuthPage() {
             </button>
           </div>
         )}
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   );

@@ -17,7 +17,7 @@ export function JobCard({ job, isSaved = false, onToggleSave }: JobCardProps) {
       : `${job.budgetMin.toLocaleString('ru-RU')}–${formatCurrency(job.budgetMax)}/час`;
 
   return (
-    <article className="bg-white dark:bg-dark-surface border border-neutral-200 dark:border-dark-border rounded-xl p-5 hover:border-brand dark:hover:border-brand transition-colors">
+    <article className="group card-hover-fx bg-white dark:bg-dark-surface border border-neutral-200 dark:border-dark-border rounded-xl p-5 hover:border-brand dark:hover:border-brand">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div className="space-y-2 min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
@@ -40,7 +40,10 @@ export function JobCard({ job, isSaved = false, onToggleSave }: JobCardProps) {
           </div>
 
           <h2 className="text-lg font-semibold text-neutral-900 dark:text-white leading-snug">
-            <Link to={`/jobs/${job.id}`} className="hover:text-brand-text dark:hover:text-brand transition-colors">
+            <Link
+              to={`/jobs/${job.id}`}
+              className="group-hover:text-brand-text dark:group-hover:text-brand transition-colors duration-150"
+            >
               {job.title}
             </Link>
           </h2>
@@ -69,18 +72,22 @@ export function JobCard({ job, isSaved = false, onToggleSave }: JobCardProps) {
                 onClick={() => onToggleSave(job.id)}
                 aria-label={isSaved ? 'Убрать из избранного' : 'Сохранить в избранное'}
                 title={isSaved ? 'Убрать из избранного' : 'В избранное'}
-                className={`p-2 rounded-lg border transition-colors ${
+                className={`p-2 rounded-lg border ${
                   isSaved
                     ? 'border-brand bg-brand-soft dark:bg-brand/15 text-brand-text dark:text-brand'
                     : 'border-neutral-200 dark:border-dark-border text-neutral-500 dark:text-neutral-400 hover:border-brand hover:text-brand-text dark:hover:text-brand'
                 }`}
               >
-                <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} aria-hidden="true" />
+                <Bookmark
+                  key={isSaved ? 'saved' : 'unsaved'}
+                  className={`w-3.5 h-3.5 ${isSaved ? 'fill-current animate-pop' : ''}`}
+                  aria-hidden="true"
+                />
               </button>
             )}
             <Link
               to={`/jobs/${job.id}`}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-neutral-900 dark:bg-brand text-white dark:text-brand-ink hover:bg-brand hover:text-brand-ink dark:hover:bg-brand-hover transition-colors whitespace-nowrap shrink-0"
+              className="btn-sheen inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-neutral-900 dark:bg-brand text-white dark:text-brand-ink hover:bg-brand hover:text-brand-ink dark:hover:bg-brand-hover whitespace-nowrap shrink-0"
             >
               <span>Подробнее</span>
               <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
